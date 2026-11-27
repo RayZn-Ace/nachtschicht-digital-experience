@@ -1,0 +1,1 @@
+REVOKE ALL ON public.u18_rate_buckets FROM anon, authenticated;

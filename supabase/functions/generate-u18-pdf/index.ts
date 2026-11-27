@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { resolveU18Caller } from "../_shared/u18Access.ts";
 import { PDFDocument, rgb, StandardFonts } from "https://esm.sh/pdf-lib@1.17.1";
 
 // WinAnsi-safe sanitizer: replaces any character pdf-lib's StandardFonts cannot encode
@@ -44,8 +45,8 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { form_id } = await req.json();
-    if (!form_id) {
+    const { form_id, token } = await req.json();
+    if (typeof form_id !== "string" || !/^[0-9a-f-]{36}$/i.test(form_id)) {
       return new Response(JSON.stringify({ error: "form_id required" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -62,7 +63,7 @@ Deno.serve(async (req) => {
       .eq("id", form_id)
       .single();
 
-    if (formErr || !form) {
+    if (formErr || !form || !(await resolveU18Caller(req, adminClient, serviceRoleKey, form, token))) {
       return new Response(JSON.stringify({ error: "Form not found" }), {
         status: 404,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

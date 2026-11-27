@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { resolveU18Caller } from "../_shared/u18Access.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -78,8 +79,8 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { form_id } = await req.json();
-    if (!form_id) {
+    const { form_id, token } = await req.json();
+    if (typeof form_id !== "string" || !/^[0-9a-f-]{36}$/i.test(form_id)) {
       return new Response(JSON.stringify({ error: "form_id required" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -100,7 +101,7 @@ Deno.serve(async (req) => {
 
     const { data: form, error: formErr } = await adminClient
       .from("u18_forms")
-      .select("id, event_title, event_date, parent_name, email, created_at")
+      .select("id, event_title, event_date, parent_name, email, created_at, access_token_hash")
       .eq("id", form_id)
       .single();
 
@@ -111,10 +112,26 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Only the fresh submission may trigger its own mail; old IDs cannot be used to spam recipients.
-    if (Date.now() - Date.parse(form.created_at) > 30 * 60_000) {
+    const caller = await resolveU18Caller(req, adminClient, serviceRoleKey, form, token);
+    if (!caller) {
+      return new Response(JSON.stringify({ error: "Form not found" }), {
+        status: 404,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    // Submitters: at most 3 mails per form, only within 30 min. Admins: at most 10 resends per form.
+    if (caller === "submitter" && Date.now() - Date.parse(form.created_at) > 30 * 60_000) {
       return new Response(JSON.stringify({ error: "Form expired for email" }), {
         status: 410,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const { data: claimed } = await adminClient.rpc("claim_u18_email_send", {
+      p_id: form.id, p_max: caller === "submitter" ? 3 : 10,
+    });
+    if (claimed !== true) {
+      return new Response(JSON.stringify({ error: "Versandlimit erreicht" }), {
+        status: 429,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

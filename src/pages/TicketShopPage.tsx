@@ -1,3 +1,4 @@
+import { markPaymentRedirect } from "@/lib/pwaUpdate";
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -311,6 +312,7 @@ const TicketShopPage = () => {
 
       // Redirect to Mollie checkout
       if (result.checkoutUrl) {
+        markPaymentRedirect();
         window.location.href = result.checkoutUrl;
         return;
       }

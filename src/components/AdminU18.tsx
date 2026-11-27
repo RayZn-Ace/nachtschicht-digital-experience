@@ -253,11 +253,14 @@ const AdminU18 = () => {
     try {
       const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
       const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+      const { data: sess } = await supabase.auth.getSession();
+      const accessToken = sess.session?.access_token;
+      if (!accessToken) throw new Error("Bitte erneut anmelden.");
       const res = await fetch(
         `https://${projectId}.supabase.co/functions/v1/generate-u18-pdf`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json", apikey: anonKey },
+          headers: { "Content-Type": "application/json", apikey: anonKey, Authorization: `Bearer ${accessToken}` },
           body: JSON.stringify({ form_id: formId }),
         }
       );

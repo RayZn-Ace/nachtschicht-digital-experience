@@ -13,4 +13,6 @@
 - Session reads for scanner synchronization, newsletter sending and recovery use getSessionBounded; timeout must stop before writes, preserving queues and settled records. Account data effects depend on user ID rather than refreshed user objects.
 - Ticket refunds go through the admin-only refund-ticket function (Mollie refund with idempotency key, logged additively in ticket_refunds, then cancel-ticket); never refund from the browser or overwrite refund records.
 - Public U18 submissions go only through the submit-u18-form function (shared validator in supabase/functions/_shared/u18Submission.ts); never reopen direct anon inserts on u18_forms.
-- Service-worker updates apply only while the page is hidden and never register in preview/iframes (src/lib/pwaRegister.ts), so scans, checkouts and forms are never reloaded mid-use.
+- Service-worker updates never trigger on tab/app switches; they apply on the next start or via the update toast only when isSafeToReload (no busy lock, payment redirect, or unsynced scanner queue) in src/lib/pwaUpdate.ts, so payments, scans and forms are never reloaded mid-use.
+- Mollie webhooks confirm only when amount/currency match the server-set order and perform side effects (mail, invoice, discount use) only for rows they actually transitioned; lounge prepayment amounts are fixed server-side (_shared/paymentVerification.ts).
+- U18 PDF/mail access requires the submit token, an admin session or the service key (_shared/u18Access.ts); submissions are rate-limited atomically in the submit_u18_form RPC.

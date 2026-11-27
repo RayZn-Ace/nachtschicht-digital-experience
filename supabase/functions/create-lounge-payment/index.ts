@@ -1,3 +1,4 @@
+import { loungeCharge } from "../_shared/paymentVerification.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -40,6 +41,15 @@ Deno.serve(async (req) => {
       redirect_url,
     } = await req.json();
 
+    const charge = loungeCharge(booking_type);
+    if (!charge) {
+      return new Response(JSON.stringify({ error: "Invalid booking type" }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    // Amounts are fixed server-side; browser deposit/fee/total values are ignored.
+    const deposit_amount_server = charge.deposit;
+    const total_amount_server = charge.total;
     if (!lounge_id || !event_id || !user_email || !user_name) {
       return new Response(JSON.stringify({ error: "Missing required fields" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -66,7 +76,7 @@ Deno.serve(async (req) => {
       guest_count,
       arrival_time,
       booking_type,
-      deposit_amount: deposit_amount || 0,
+      deposit_amount: deposit_amount_server,
       deposit_paid: false,
       notes: notes || null,
       message: notes || null,
@@ -84,7 +94,7 @@ Deno.serve(async (req) => {
     const bookingId = booking.id;
 
     // Non-binding bookings don't need payment
-    if (booking_type === "non_binding" || total_amount <= 0) {
+    if (booking_type === "non_binding" || total_amount_server <= 0) {
       return new Response(JSON.stringify({ success: true, free: true, booking_id: bookingId }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -109,7 +119,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         amount: {
           currency: "EUR",
-          value: total_amount.toFixed(2),
+          value: total_amount_server.toFixed(2),
         },
         description: `Lounge ${loungeName} – ${eventTitle}`.substring(0, 255),
         redirectUrl: `${redirect_url}?payment=success&booking_id=${bookingId}`,

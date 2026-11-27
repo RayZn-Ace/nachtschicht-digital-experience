@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EventSearchSelect } from "@/components/EventSearchSelect";
 import { filterUpcomingEvents, nowInBerlin } from "@/lib/eventTime";
 import { getScannerToken } from "@/lib/authSession";
+import { acquireBusy } from "@/lib/pwaUpdate";
 
 interface TicketResult {
   id: string;
@@ -158,6 +159,8 @@ const ScannerPage = forwardRef<HTMLDivElement>((_, ref) => {
 
   // Keep processingRef in sync
   useEffect(() => { processingRef.current = processing; }, [processing]);
+  // Block app updates while the camera runs or a scan is being processed.
+  useEffect(() => { if (cameraActive || processing) return acquireBusy("scanner"); }, [cameraActive, processing]);
 
   // Online/offline detection
   useEffect(() => {

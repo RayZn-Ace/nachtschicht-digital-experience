@@ -35,4 +35,10 @@ describe("U18 submission validation", () => {
     expect(isEventOpenForU18({ is_published: true, date: "2026-11-01" }, now.getTime())).toBe(false);
     expect(isEventOpenForU18({ is_published: true, date: "2026-11-28" }, now.getTime())).toBe(true);
   });
+  it("checks real image bytes, not only the declared type", () => {
+    const png = "data:image/png;base64," + btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0)) + "AAAA";
+    const fake = "data:image/png;base64," + btoa("<svg onload=x>");
+    expect(validateU18({ ...base, parent_signature: png }, now).ok).toBe(true);
+    expect(validateU18({ ...base, parent_signature: fake }, now).ok).toBe(false);
+  });
 });

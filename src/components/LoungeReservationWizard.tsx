@@ -1,3 +1,4 @@
+import { markPaymentRedirect } from "@/lib/pwaUpdate";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -136,6 +137,7 @@ const LoungeReservationWizard = ({ lounge, event, onClose, onSuccess }: Props) =
         }
 
         if (data.checkoutUrl) {
+          markPaymentRedirect();
           window.location.href = data.checkoutUrl;
           return;
         }

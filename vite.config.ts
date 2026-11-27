@@ -18,12 +18,21 @@ export default defineConfig(({ mode }) => ({
     mode === "development" && componentTagger(),
     VitePWA({
       registerType: "prompt",
-      injectRegister: false,
+      injectRegister: null,
+      devOptions: { enabled: false },
       includeAssets: ["favicon.ico", "images/logo-light.png"],
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/~oauth/],
+        navigateFallback: null,
+        runtimeCaching: [
+          {
+            // Fresh HTML on every start; cached copy only when offline (scanner keeps opening at the door).
+            urlPattern: ({ request, url }) => request.mode === "navigate" && !url.pathname.startsWith("/~oauth"),
+            handler: "NetworkFirst",
+            options: { cacheName: "ns-pages", networkTimeoutSeconds: 4, expiration: { maxEntries: 20 } },
+          },
+        ],
         cleanupOutdatedCaches: true,
       },
       manifest: {

@@ -1,6 +1,7 @@
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { U18_LIMITS, isEventOpenForU18, validateU18 } from "../_shared/u18Submission.ts";
+import { isEventOpenForU18, validateU18 } from "../_shared/u18Submission.ts";
+import { sha256Hex } from "../_shared/u18Access.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -22,14 +23,19 @@ Deno.serve(async (req) => {
   if (!ev || !isEventOpenForU18(ev)) {
     return json({ error: "Event nicht verfügbar" }, 400);
   }
-  const since = new Date(Date.now() - 3600_000).toISOString();
-  const { count, error: cErr } = await admin.from("u18_forms").select("id", { count: "exact", head: true })
-    .eq("email", v.row.email as string).gte("created_at", since);
-  if (cErr) return json({ error: "Bitte später erneut versuchen" }, 503);
-  if ((count ?? 0) >= U18_LIMITS.perEmailPerHour) return json({ error: "Zu viele Formulare. Bitte später erneut versuchen." }, 429);
-
-  const id = crypto.randomUUID();
-  const { error } = await admin.from("u18_forms").insert({ ...v.row, id, event_title: ev.title, event_date: ev.date });
-  if (error) { console.error("u18 insert failed", error.code); return json({ error: "Speichern fehlgeschlagen" }, 500); }
-  return json({ id });
+  const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+  const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+  const token = [...tokenBytes].map((x) => x.toString(16).padStart(2, "0")).join("");
+  const { data: id, error } = await admin.rpc("submit_u18_form", {
+    p_row: { ...v.row, event_title: ev.title, event_date: ev.date },
+    p_email_key: await sha256Hex(String(v.row.email)),
+    p_ip_key: await sha256Hex(ip),
+    p_token_hash: await sha256Hex(token),
+  });
+  if (error) {
+    if (error.message?.includes("rate_limited")) return json({ error: "Zu viele Formulare. Bitte später erneut versuchen." }, 429);
+    console.error("u18 insert failed", error.code);
+    return json({ error: "Speichern fehlgeschlagen" }, 500);
+  }
+  return json({ id, token });
 });

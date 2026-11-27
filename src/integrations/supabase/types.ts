@@ -1764,8 +1764,10 @@ export type Database = {
       u18_forms: {
         Row: {
           accept_newsletter: boolean
+          access_token_hash: string | null
           created_at: string
           email: string
+          email_send_count: number
           event_date: string | null
           event_id: string | null
           event_title: string
@@ -1799,8 +1801,10 @@ export type Database = {
         }
         Insert: {
           accept_newsletter?: boolean
+          access_token_hash?: string | null
           created_at?: string
           email: string
+          email_send_count?: number
           event_date?: string | null
           event_id?: string | null
           event_title: string
@@ -1834,8 +1838,10 @@ export type Database = {
         }
         Update: {
           accept_newsletter?: boolean
+          access_token_hash?: string | null
           created_at?: string
           email?: string
+          email_send_count?: number
           event_date?: string | null
           event_id?: string | null
           event_title?: string
@@ -1877,6 +1883,24 @@ export type Database = {
           },
         ]
       }
+      u18_rate_buckets: {
+        Row: {
+          bucket: string
+          hits: number
+          window_start: string
+        }
+        Insert: {
+          bucket: string
+          hits?: number
+          window_start?: string
+        }
+        Update: {
+          bucket?: string
+          hits?: number
+          window_start?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           id: string
@@ -1900,6 +1924,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_u18_email_send: {
+        Args: { p_id: string; p_max: number }
+        Returns: boolean
+      }
       generate_invoice_number: { Args: never; Returns: string }
       get_lounge_availability: {
         Args: { p_event_id?: string }
@@ -1920,6 +1948,19 @@ export type Database = {
       }
       get_tracking_config_public: { Args: never; Returns: Json }
       has_role: { Args: { _role: string; _user_id: string }; Returns: boolean }
+      submit_u18_form: {
+        Args: {
+          p_email_key: string
+          p_ip_key: string
+          p_row: Json
+          p_token_hash: string
+        }
+        Returns: string
+      }
+      u18_take_slot: {
+        Args: { p_bucket: string; p_limit: number }
+        Returns: boolean
+      }
       validate_discount_code: {
         Args: { p_code: string; p_event_id: string }
         Returns: {

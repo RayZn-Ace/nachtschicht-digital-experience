@@ -1,6 +1,6 @@
 // Pure validation for public U18 ("Muttizettel") submissions. Shared by the
 // submit-u18-form function and its vitest regression tests.
-export const U18_LIMITS = { text: 200, signature: 400_000, perEmailPerHour: 5 } as const;
+export const U18_LIMITS = { text: 200, signature: 400_000 } as const;
 
 export type U18Row = Record<string, string | boolean | null>;
 export type U18Result = { ok: true; row: U18Row } | { ok: false; error: string };
@@ -9,6 +9,17 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SIG = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
+
+/** Decodes the first bytes and checks the real PNG/JPEG signature, not only the declared type. */
+export function hasImageMagic(dataUrl: string): boolean {
+  const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(dataUrl);
+  if (!m) return false;
+  let head: string;
+  try { head = atob(m[2].slice(0, 16)); } catch { return false; }
+  const b = [...head].map((c) => c.charCodeAt(0));
+  if (m[1] === "png") return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+}
 
 function ageOn(birthday: string, now: Date): number {
   const b = new Date(birthday + "T00:00:00Z");
@@ -65,7 +76,7 @@ export function validateU18(input: unknown, now = new Date()): U18Result {
   for (const k of ["parent_signature", "supervisor_signature"]) {
     const v = b[k];
     if (v == null || v === "") { row[k] = null; continue; }
-    if (typeof v !== "string" || v.length > U18_LIMITS.signature || !SIG.test(v)) return { ok: false, error: k };
+    if (typeof v !== "string" || v.length > U18_LIMITS.signature || !SIG.test(v) || !hasImageMagic(v)) return { ok: false, error: k };
     if (k === "supervisor_signature" && !hasSupervisor) return { ok: false, error: k };
     row[k] = v;
   }

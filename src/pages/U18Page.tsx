@@ -1,3 +1,4 @@
+import { acquireBusy } from "@/lib/pwaUpdate";
 import { useState, useEffect, useMemo } from "react";
 import { filterUpcomingEvents } from "@/lib/eventTime";
 import ScrollReveal from "@/components/ScrollReveal";
@@ -93,6 +94,9 @@ const U18Page = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submittedFormId, setSubmittedFormId] = useState<string | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [submittedToken, setSubmittedToken] = useState<string | null>(null);
+  // Half-filled form or open submission blocks app updates.
+  useEffect(() => { if ((step > 1 || submitting) && !submittedFormId) return acquireBusy("u18-form"); }, [step, submitting, submittedFormId]);
   useEffect(() => {
   const fetchEvents = async () => {
       const { data } = await supabase
@@ -223,6 +227,7 @@ const U18Page = () => {
       },
     });
     const formId: string | undefined = submitData?.id;
+    const formToken: string | undefined = submitData?.token;
     let error: { message: string } | null = null;
     if (submitError || !formId) {
       let msg = "Bitte Angaben prüfen und erneut versuchen.";
@@ -238,7 +243,7 @@ const U18Page = () => {
 
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
           const { error: mailError } = await supabase.functions.invoke("send-u18-email", {
-            body: { form_id: currentFormId },
+            body: { form_id: currentFormId, token: formToken },
           });
 
           if (!mailError) return true;
@@ -254,6 +259,7 @@ const U18Page = () => {
 
       const emailSent = await sendEmailWithRetry(formId!);
       setSubmittedFormId(formId!);
+      setSubmittedToken(formToken ?? null);
 
       if (emailSent) {
         toast.success("Clubzettel wurde erfolgreich erstellt und per E-Mail versendet! 📧");
@@ -278,7 +284,7 @@ const U18Page = () => {
             "Content-Type": "application/json",
             apikey: anonKey,
           },
-          body: JSON.stringify({ form_id: submittedFormId }),
+          body: JSON.stringify({ form_id: submittedFormId, token: submittedToken }),
         }
       );
       if (!res.ok) {

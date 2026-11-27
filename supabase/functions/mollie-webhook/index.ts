@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { loungePaymentMatches, ticketPaymentMatches } from "../_shared/paymentVerification.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -25,7 +26,7 @@ Deno.serve(async (req) => {
     const formData = await req.formData();
     const paymentId = formData.get("id") as string;
 
-    if (!paymentId) {
+    if (!paymentId || !/^tr_[A-Za-z0-9]{4,40}$/.test(paymentId)) {
       return new Response("Missing payment id", { status: 400 });
     }
 
@@ -51,15 +52,27 @@ Deno.serve(async (req) => {
       }
 
       if (payment.status === "paid") {
-        const { error: updateErr } = await adminClient
+        const { data: bk } = await adminClient.from("lounge_bookings")
+          .select("id, booking_type").eq("id", bookingId).maybeSingle();
+        if (!bk || !loungePaymentMatches(payment, bk.booking_type)) {
+          console.error("RECONCILIATION: lounge payment does not match booking", { paymentId });
+          return new Response("OK", { status: 200 });
+        }
+        const { data: changed, error: updateErr } = await adminClient
           .from("lounge_bookings")
           .update({ deposit_paid: true, status: "confirmed" })
           .eq("id", bookingId)
-          .eq("status", "pending");
+          .eq("status", "pending")
+          .select("id");
 
         if (updateErr) {
-          console.error("Failed to confirm lounge booking:", updateErr);
+          console.error("Failed to confirm lounge booking:", updateErr.code);
           return new Response("DB error", { status: 500 });
+        }
+        // Duplicate/late webhook: booking already settled → no second email/invoice.
+        if (!changed?.length) {
+          console.log("lounge webhook: no pending booking to confirm", { paymentId });
+          return new Response("OK", { status: 200 });
         }
 
         // Fire-and-forget: send booking email + create invoice
@@ -99,6 +112,20 @@ Deno.serve(async (req) => {
     }
 
     if (payment.status === "paid") {
+      if (ticketIds.length > 50) return new Response("OK", { status: 200 });
+      const { data: rows, error: rowsErr } = await adminClient.from("tickets")
+        .select("id, status, total_price, fee_amount").in("id", ticketIds);
+      if (rowsErr) return new Response("DB error", { status: 500 });
+      if (!ticketPaymentMatches(payment, rows || [], ticketIds.length)) {
+        console.error("RECONCILIATION: ticket payment does not match order", { paymentId });
+        return new Response("OK", { status: 200 });
+      }
+      const { data: linked } = await adminClient.from("ticket_payments")
+        .select("ticket_id, mollie_payment_id").in("ticket_id", ticketIds);
+      if ((linked || []).some((l: any) => l.mollie_payment_id !== paymentId)) {
+        console.error("RECONCILIATION: tickets already linked to another payment", { paymentId });
+        return new Response("OK", { status: 200 });
+      }
       // Remember payment link for later refunds (non-blocking)
       try {
         await adminClient.from("ticket_payments").upsert(
@@ -108,15 +135,24 @@ Deno.serve(async (req) => {
       } catch (e) { console.error("ticket_payments link failed", e); }
 
       // Update tickets to confirmed
-      const { error: updateErr } = await adminClient
+      const { data: confirmed, error: updateErr } = await adminClient
         .from("tickets")
         .update({ status: "confirmed" })
         .in("id", ticketIds)
-        .eq("status", "pending");
+        .eq("status", "pending")
+        .select("id");
 
       if (updateErr) {
-        console.error("Failed to confirm tickets:", updateErr);
+        console.error("Failed to confirm tickets:", updateErr.code);
         return new Response("DB error", { status: 500 });
+      }
+      // Idempotent: a duplicate/late webhook changes nothing and sends nothing again.
+      // Paid but no longer pending (e.g. expired reservation, refunded) is never re-opened.
+      if (!confirmed?.length) {
+        if ((rows || []).some((r: any) => r.status !== "confirmed" && r.status !== "paid")) {
+          console.error("RECONCILIATION: paid payment for non-pending tickets", { paymentId });
+        }
+        return new Response("OK", { status: 200 });
       }
 
       // Increment discount uses
@@ -147,7 +183,7 @@ Deno.serve(async (req) => {
         body: JSON.stringify({ ticket_ids: ticketIds }),
       }).catch(console.error);
 
-      console.log(`Payment ${paymentId} confirmed for tickets: ${ticketIds.join(", ")}`);
+      console.log(`Payment ${paymentId} confirmed for ${confirmed.length} tickets`);
     } else if (payment.status === "failed" || payment.status === "canceled" || payment.status === "expired") {
       // Mark tickets as cancelled
       await adminClient
