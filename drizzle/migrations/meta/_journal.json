@@ -43,6 +43,13 @@
       "when": 1795820962459,
       "tag": "0005_u18_rate_buckets_revoke",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795821152287,
+      "tag": "0006_u18_close_direct_insert",
+      "breakpoints": true
     }
   ]
 }
