@@ -57,6 +57,13 @@
       "when": 1795821490774,
       "tag": "0007_ticket_hold_scarcity",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795821942479,
+      "tag": "0008_ticket_hold_conflict_tracking",
+      "breakpoints": true
     }
   ]
 }

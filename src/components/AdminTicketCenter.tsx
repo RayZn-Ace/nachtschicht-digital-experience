@@ -3,6 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Ticket, Event, TicketType } from "@/types/database";
 import { toast } from "sonner";
 import { fetchAllRows } from "@/lib/fetchAllRows";
+import HoldConflictPanel from "@/components/HoldConflictPanel";
+import { displayStatus, isHoldConflict } from "@/lib/holdConflicts";
 import { Button } from "@/components/ui/button";
 import {
   Search, Filter, Download, ChevronDown, ChevronUp,
@@ -311,7 +313,7 @@ const AdminTicketCenter = () => {
               </p>
             </div>
             <span className={`px-3 py-1 rounded-full text-xs font-medium ${STATUS_COLORS[selectedOrder.status] || STATUS_COLORS.pending}`}>
-              {selectedOrder.status.toUpperCase()}
+              {displayStatus(selectedOrder as any).toUpperCase()}
             </span>
           </div>
 
@@ -520,6 +522,7 @@ const AdminTicketCenter = () => {
 
   return (
     <div className="animate-fade-in">
+      <HoldConflictPanel tickets={orders as any} eventTitle={(id) => events.find((e) => e.id === id)?.title || "Event"} />
       {/* Sub-Tabs */}
       <div className="flex gap-2 mb-6">
         {([
@@ -738,8 +741,8 @@ const AdminTicketCenter = () => {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-mono text-xs text-muted-foreground">#{order.id.substring(0, 8).toUpperCase()}</span>
-                      <span className={`px-2 py-0.5 rounded-full text-xs ${STATUS_COLORS[order.status] || STATUS_COLORS.pending}`}>
-                        {order.status}
+                      <span className={`px-2 py-0.5 rounded-full text-xs ${isHoldConflict(order as any) ? "bg-destructive/20 text-destructive" : STATUS_COLORS[order.status] || STATUS_COLORS.pending}`}>
+                        {displayStatus(order as any)}
                       </span>
                       {order.checked_in && <span className="text-xs bg-green-500/20 text-green-400 px-2 py-0.5 rounded-full">✓ check-in</span>}
                     </div>

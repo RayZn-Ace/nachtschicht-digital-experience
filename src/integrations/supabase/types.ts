@@ -1522,6 +1522,8 @@ export type Database = {
           event_id: string
           fee_amount: number
           hold_conflict_at: string | null
+          hold_conflict_count: number
+          hold_conflict_last_at: string | null
           hold_expires_at: string | null
           id: string
           qr_code: string | null
@@ -1547,6 +1549,8 @@ export type Database = {
           event_id: string
           fee_amount?: number
           hold_conflict_at?: string | null
+          hold_conflict_count?: number
+          hold_conflict_last_at?: string | null
           hold_expires_at?: string | null
           id?: string
           qr_code?: string | null
@@ -1572,6 +1576,8 @@ export type Database = {
           event_id?: string
           fee_amount?: number
           hold_conflict_at?: string | null
+          hold_conflict_count?: number
+          hold_conflict_last_at?: string | null
           hold_expires_at?: string | null
           id?: string
           qr_code?: string | null
