@@ -12,3 +12,5 @@
 - Auth initializes roles once per user identity, not on same-user focus/token events; initialization failures block login redirects rather than treating an unverified staff role as a customer. Keep SDK locks intact and bound only UI waiting on password sign-in, without automatic retries.
 - Session reads for scanner synchronization, newsletter sending and recovery use getSessionBounded; timeout must stop before writes, preserving queues and settled records. Account data effects depend on user ID rather than refreshed user objects.
 - Ticket refunds go through the admin-only refund-ticket function (Mollie refund with idempotency key, logged additively in ticket_refunds, then cancel-ticket); never refund from the browser or overwrite refund records.
+- Public U18 submissions go only through the submit-u18-form function (shared validator in supabase/functions/_shared/u18Submission.ts); never reopen direct anon inserts on u18_forms.
+- Service-worker updates apply only while the page is hidden and never register in preview/iframes (src/lib/pwaRegister.ts), so scans, checkouts and forms are never reloaded mid-use.

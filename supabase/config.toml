@@ -32,3 +32,5 @@ verify_jwt = false
 
 [functions.send-u18-email]
 verify_jwt = false
+[functions.submit-u18-form]
+verify_jwt = false

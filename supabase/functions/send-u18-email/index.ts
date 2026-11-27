@@ -100,13 +100,21 @@ Deno.serve(async (req) => {
 
     const { data: form, error: formErr } = await adminClient
       .from("u18_forms")
-      .select("id, event_title, event_date, parent_name, email")
+      .select("id, event_title, event_date, parent_name, email, created_at")
       .eq("id", form_id)
       .single();
 
     if (formErr || !form) {
       return new Response(JSON.stringify({ error: "Form not found" }), {
         status: 404,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Only the fresh submission may trigger its own mail; old IDs cannot be used to spam recipients.
+    if (Date.now() - Date.parse(form.created_at) > 30 * 60_000) {
+      return new Response(JSON.stringify({ error: "Form expired for email" }), {
+        status: 410,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

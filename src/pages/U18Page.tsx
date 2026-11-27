@@ -191,14 +191,9 @@ const U18Page = () => {
     }
     setSubmitting(true);
 
-    const selectedEv = events.find((e) => e.id === selectedEvent);
-    const formId = crypto.randomUUID();
-
-    const { error } = await supabase.from("u18_forms").insert({
-      id: formId,
+    const { data: submitData, error: submitError } = await supabase.functions.invoke("submit-u18-form", {
+      body: {
       event_id: selectedEvent,
-      event_title: selectedEv?.title || "",
-      event_date: selectedEv?.date || null,
       parent_name: parentName.trim(),
       parent_address: parentAddress.trim(),
       parent_zip: parentZip.trim(),
@@ -222,12 +217,18 @@ const U18Page = () => {
       supervisor_phone: skipSupervisor ? null : supervisorPhone.trim() || null,
       supervisor_birthday: skipSupervisor ? null : supervisorBirthday || null,
       email: email.trim(),
-      has_signature: !skipSignature && !!parentSignature,
-      has_supervisor_signature: !skipSignature && !skipSupervisor && !!supervisorSignature,
       accept_newsletter: acceptNewsletter,
       parent_signature: !skipSignature ? parentSignature : null,
       supervisor_signature: !skipSignature && !skipSupervisor ? supervisorSignature : null,
-    } as any);
+      },
+    });
+    const formId: string | undefined = submitData?.id;
+    let error: { message: string } | null = null;
+    if (submitError || !formId) {
+      let msg = "Bitte Angaben prüfen und erneut versuchen.";
+      try { const j = await (submitError as any)?.context?.json?.(); if (j?.error) msg = j.error; } catch { /* ignore */ }
+      error = { message: msg };
+    }
 
     if (error) {
       toast.error("Fehler beim Speichern: " + error.message);
@@ -251,8 +252,8 @@ const U18Page = () => {
         return false;
       };
 
-      const emailSent = await sendEmailWithRetry(formId);
-      setSubmittedFormId(formId);
+      const emailSent = await sendEmailWithRetry(formId!);
+      setSubmittedFormId(formId!);
 
       if (emailSent) {
         toast.success("Clubzettel wurde erfolgreich erstellt und per E-Mail versendet! 📧");
