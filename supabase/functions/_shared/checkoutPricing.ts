@@ -69,7 +69,7 @@ export function priceOrder(
   return { lines, rawTotal, fees: r2(fees), discount: r2(disc), insurance, total, count };
 }
 
-const ALLOWED_HOSTS = ["nachtschicht-kaiserslautern.app", "www.nachtschicht-kaiserslautern.app", "nachtschicht.smeanet.de", "nachtschicht-digital-experience.lovable.app"];
+const ALLOWED_HOSTS = ["nachtschicht-kaiserslautern.app", "www.nachtschicht-kaiserslautern.app", "nachtschicht.smeanet.de", "nachtschicht-kaiserslautern.de", "www.nachtschicht-kaiserslautern.de", "nachtschicht-digital-experience.lovable.app"];
 /** Only our own web origins / native scheme may receive the payment return. */
 export function safeRedirectUrl(raw: unknown): string | null {
   if (typeof raw !== "string" || raw.length > 500) return null;
@@ -79,6 +79,6 @@ export function safeRedirectUrl(raw: unknown): string | null {
   if (u.protocol !== "https:" && !(u.protocol === "http:" && u.hostname === "localhost")) return null;
   const h = u.hostname;
   const ok = ALLOWED_HOSTS.includes(h) || h === "localhost" ||
-    (h.endsWith(".lovable.app") && h.includes("56ca72fb-10ff-4d66-aaa5-9f4252cc9025"));
+    ((h.endsWith(".lovable.app") || h.endsWith(".lovableproject.com")) && h.includes("56ca72fb-10ff-4d66-aaa5-9f4252cc9025"));
   return ok ? `${u.origin}${u.pathname}` : null;
 }
