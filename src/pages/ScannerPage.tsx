@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EventSearchSelect } from "@/components/EventSearchSelect";
 import { filterUpcomingEvents, nowInBerlin } from "@/lib/eventTime";
-import { getSessionBounded } from "@/lib/authSession";
+import { getScannerToken } from "@/lib/authSession";
 
 interface TicketResult {
   id: string;
@@ -219,10 +219,8 @@ const ScannerPage = forwardRef<HTMLDivElement>((_, ref) => {
     const currentQueue = loadQueue();
     if (currentQueue.length === 0 || !navigator.onLine) return;
     setSyncing(true);
-    const session = await getSessionBounded().catch(() => null);
-    if (!session || session.error) { setSyncing(false); toast.error("Anmeldung konnte nicht geprüft werden. Offline-Check-ins bleiben gespeichert."); return; }
-    const token = session?.session?.access_token;
-    if (!token) { setSyncing(false); return; }
+    const token = await getScannerToken();
+    if (!token) { setSyncing(false); toast.error("Anmeldung konnte nicht geprüft werden. Offline-Check-ins bleiben gespeichert."); return; }
 
     let successCount = 0;
     for (const item of currentQueue) {
@@ -300,10 +298,8 @@ const ScannerPage = forwardRef<HTMLDivElement>((_, ref) => {
 
     // Online path
     try {
-      const session = await getSessionBounded().catch(() => null);
-      if (!session || session.error) { toast.error("Anmeldung konnte nicht geprüft werden. Bitte erneut laden."); return; }
-      const token = session?.session?.access_token;
-      if (!token) { toast.error("Nicht angemeldet"); setProcessing(false); return; }
+      const token = await getScannerToken();
+      if (!token) { toast.error("Anmeldung abgelaufen – bitte neu einloggen."); setProcessing(false); return; }
 
       const res = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/check-in-ticket`,
