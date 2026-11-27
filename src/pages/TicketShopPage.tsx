@@ -707,6 +707,13 @@ const TicketShopPage = () => {
               {buying ? <><Loader2 size={18} className="animate-spin" /> {lang === "de" ? "WIRD VERARBEITET..." : "PROCESSING..."}</> : lang === "de" ? (finalTotal > 0 ? "JETZT BEZAHLEN" : "JETZT BUCHEN") : (finalTotal > 0 ? "PAY NOW" : "BOOK NOW")}
             </button>
           </div>
+          {finalTotal > 0 && (
+            <p className="text-xs text-muted-foreground text-center mt-3">
+              {lang === "de"
+                ? "Deine Tickets werden bis zum Zahlungsabschluss 30 Minuten reserviert – bei knappem Kontingent (unter 10 % frei) nur 20 Minuten ab Start der Bestellung."
+                : "Your tickets are held for 30 minutes until payment – only 20 minutes from order start when fewer than 10% remain."}
+            </p>
+          )}
         </div>
       </ScrollReveal>
     );

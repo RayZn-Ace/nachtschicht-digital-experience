@@ -50,6 +50,13 @@
       "when": 1795821152287,
       "tag": "0006_u18_close_direct_insert",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795821490774,
+      "tag": "0007_ticket_hold_scarcity",
+      "breakpoints": true
     }
   ]
 }

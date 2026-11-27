@@ -94,37 +94,16 @@ Deno.serve(async (req) => {
     }
     const cart = Object.fromEntries(cartItems.map((i) => [i.ticket_type_id, i]));
 
-    // Server-side quota check: confirmed tickets + pending ones from the last 30 min reserve capacity
-    const holdSince = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-    const countTaken = async (col: "ticket_type_id" | "event_id", id: string) => {
-      const { count: c1, error: e1 } = await adminClient.from("tickets").select("id", { count: "exact", head: true })
-        .eq(col, id).in("status", ["confirmed", "paid"]);
-      const { count: c2, error: e2 } = await adminClient.from("tickets").select("id", { count: "exact", head: true })
-        .eq(col, id).eq("status", "pending").gte("created_at", holdSince);
-      if (e1 || e2) throw new Error("quota check failed");
-      return (c1 || 0) + (c2 || 0);
-    };
+    // Quota is checked and reserved atomically in reserve_ticket_hold (event row lock).
+    // Normal hold 30 min; 20 min from start once less than 10 % of a limited level is free.
     const soldOutResponse = (name: string, left: number) => new Response(JSON.stringify({
       error: left > 0 ? `Für "${name}" sind nur noch ${left} Tickets verfügbar.` : `"${name}" ist ausverkauft.`,
     }), { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-
-    if (use_global_price) {
-      const { data: ev } = await adminClient.from("events").select("title, ticket_quantity").eq("id", event_id).single();
-      if (ev?.ticket_quantity && ev.ticket_quantity > 0) {
-        const left = ev.ticket_quantity - await countTaken("event_id", event_id);
-        if ((global_quantity || 0) > left) return soldOutResponse(ev.title, Math.max(0, left));
-      }
-    } else {
-      const items = Object.values(cart as Record<string, { quantity: number; ticket_type_id: string }>).filter((i) => i.quantity > 0);
-      for (const item of items) {
-        const { data: tt } = await adminClient.from("ticket_types").select("name, quantity, event_id, is_active").eq("id", item.ticket_type_id).single();
-        if (!tt || tt.event_id !== event_id || !tt.is_active) return soldOutResponse(tt?.name || "Ticket", 0);
-        if (tt.quantity > 0) {
-          const left = tt.quantity - await countTaken("ticket_type_id", item.ticket_type_id);
-          if (item.quantity > left) return soldOutResponse(tt.name, Math.max(0, left));
-        }
-      }
-    }
+    const reserve = async (rows: Record<string, unknown>[], status: "pending" | "confirmed") => {
+      const { data: r, error: rErr } = await adminClient.rpc("reserve_ticket_hold", { p_event_id: event_id, p_rows: rows, p_status: status });
+      if (rErr) throw new Error("reservation failed");
+      return r as { ok: boolean; ids?: string[]; name?: string; left?: number; hold_expires_at?: string | null; scarce?: boolean };
+    };
 
     // Helper: create individual ticket rows (one per unit) instead of one row with quantity > 1
     function buildIndividualInserts(
@@ -159,10 +138,9 @@ Deno.serve(async (req) => {
 
     // For free tickets, create directly as confirmed
     if (final_total <= 0) {
-      const inserts = buildAll("confirmed");
-      const { data, error } = await adminClient.from("tickets").insert(inserts).select("id");
-      if (error) throw error;
-      const ticketIds = data?.map((t: any) => t.id) || [];
+      const res = await reserve(buildAll("confirmed"), "confirmed");
+      if (!res.ok) return soldOutResponse(res.name || "Ticket", res.left ?? 0);
+      const ticketIds = res.ids || [];
 
       // Increment discount uses
       if (discount_code_id) {
@@ -200,11 +178,9 @@ Deno.serve(async (req) => {
     }
 
     // Paid tickets: create as pending, then create Mollie payment
-    const inserts = buildAll("pending");
-
-    const { data, error } = await adminClient.from("tickets").insert(inserts).select("id");
-    if (error) throw error;
-    const ticketIds = data?.map((t: any) => t.id) || [];
+    const hold = await reserve(buildAll("pending"), "pending");
+    if (!hold.ok) return soldOutResponse(hold.name || "Ticket", hold.left ?? 0);
+    const ticketIds = hold.ids || [];
 
     // Fetch event title for Mollie description
     const { data: eventData } = await adminClient.from("events").select("title").eq("id", event_id).single();
@@ -238,7 +214,7 @@ Deno.serve(async (req) => {
       const errBody = await mollieRes.text();
       console.error("Mollie error:", mollieRes.status, errBody.slice(0, 300));
       // Cleanup: delete pending tickets
-      await adminClient.from("tickets").delete().in("id", ticketIds);
+      await adminClient.from("tickets").update({ status: "cancelled" }).in("id", ticketIds).eq("status", "pending");
       return new Response(JSON.stringify({ error: "Payment creation failed" }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -248,13 +224,13 @@ Deno.serve(async (req) => {
     const checkoutUrl = molliePayment._links?.checkout?.href;
 
     if (!checkoutUrl) {
-      await adminClient.from("tickets").delete().in("id", ticketIds);
+      await adminClient.from("tickets").update({ status: "cancelled" }).in("id", ticketIds).eq("status", "pending");
       return new Response(JSON.stringify({ error: "No checkout URL returned" }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    return new Response(JSON.stringify({ checkoutUrl, ticket_ids: ticketIds }), {
+    return new Response(JSON.stringify({ checkoutUrl, ticket_ids: ticketIds, hold_expires_at: hold.hold_expires_at, hold_scarce: hold.scarce === true }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {

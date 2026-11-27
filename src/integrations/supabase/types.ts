@@ -1521,6 +1521,8 @@ export type Database = {
           discount_code_id: string | null
           event_id: string
           fee_amount: number
+          hold_conflict_at: string | null
+          hold_expires_at: string | null
           id: string
           qr_code: string | null
           quantity: number
@@ -1544,6 +1546,8 @@ export type Database = {
           discount_code_id?: string | null
           event_id: string
           fee_amount?: number
+          hold_conflict_at?: string | null
+          hold_expires_at?: string | null
           id?: string
           qr_code?: string | null
           quantity?: number
@@ -1567,6 +1571,8 @@ export type Database = {
           discount_code_id?: string | null
           event_id?: string
           fee_amount?: number
+          hold_conflict_at?: string | null
+          hold_expires_at?: string | null
           id?: string
           qr_code?: string | null
           quantity?: number
@@ -1928,6 +1934,7 @@ export type Database = {
         Args: { p_id: string; p_max: number }
         Returns: boolean
       }
+      confirm_ticket_hold: { Args: { p_ids: string[] }; Returns: string }
       generate_invoice_number: { Args: never; Returns: string }
       get_lounge_availability: {
         Args: { p_event_id?: string }
@@ -1948,6 +1955,10 @@ export type Database = {
       }
       get_tracking_config_public: { Args: never; Returns: Json }
       has_role: { Args: { _role: string; _user_id: string }; Returns: boolean }
+      reserve_ticket_hold: {
+        Args: { p_event_id: string; p_rows: Json; p_status: string }
+        Returns: Json
+      }
       submit_u18_form: {
         Args: {
           p_email_key: string
@@ -1956,6 +1967,10 @@ export type Database = {
           p_token_hash: string
         }
         Returns: string
+      }
+      ticket_level_taken: {
+        Args: { p_event_id: string; p_now: string; p_type_id: string }
+        Returns: number
       }
       u18_take_slot: {
         Args: { p_bucket: string; p_limit: number }

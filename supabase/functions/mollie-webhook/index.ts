@@ -134,21 +134,20 @@ Deno.serve(async (req) => {
         );
       } catch (e) { console.error("ticket_payments link failed", e); }
 
-      // Update tickets to confirmed
-      const { data: confirmed, error: updateErr } = await adminClient
-        .from("tickets")
-        .update({ status: "confirmed" })
-        .in("id", ticketIds)
-        .eq("status", "pending")
-        .select("id");
-
+      // Confirm atomically; an expired hold is only confirmed if capacity is still free,
+      // otherwise it stays pending with hold_conflict_at set (visible reconciliation case).
+      const { data: outcome, error: updateErr } = await adminClient.rpc("confirm_ticket_hold", { p_ids: ticketIds });
       if (updateErr) {
         console.error("Failed to confirm tickets:", updateErr.code);
         return new Response("DB error", { status: 500 });
       }
+      if (outcome === "conflict") {
+        console.error("RECONCILIATION: paid after hold expiry, no capacity left", { paymentId });
+        return new Response("OK", { status: 200 });
+      }
       // Idempotent: a duplicate/late webhook changes nothing and sends nothing again.
-      // Paid but no longer pending (e.g. expired reservation, refunded) is never re-opened.
-      if (!confirmed?.length) {
+      // Paid but no longer pending (e.g. cancelled, refunded) is never re-opened.
+      if (outcome !== "confirmed") {
         if ((rows || []).some((r: any) => r.status !== "confirmed" && r.status !== "paid")) {
           console.error("RECONCILIATION: paid payment for non-pending tickets", { paymentId });
         }
@@ -183,7 +182,7 @@ Deno.serve(async (req) => {
         body: JSON.stringify({ ticket_ids: ticketIds }),
       }).catch(console.error);
 
-      console.log(`Payment ${paymentId} confirmed for ${confirmed.length} tickets`);
+      console.log(`Payment ${paymentId} confirmed for ${ticketIds.length} tickets`);
     } else if (payment.status === "failed" || payment.status === "canceled" || payment.status === "expired") {
       // Mark tickets as cancelled
       await adminClient
