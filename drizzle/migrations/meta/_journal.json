@@ -71,6 +71,20 @@
       "when": 1795823833467,
       "tag": "0009_ticket_availability_limit_holds",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795823834467,
+      "tag": "0010_tighten_public_form_inserts",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795823835467,
+      "tag": "0011_relax_lost_found_check",
+      "breakpoints": true
     }
   ]
 }

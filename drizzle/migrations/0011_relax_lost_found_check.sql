@@ -1,0 +1,3 @@
+DROP POLICY IF EXISTS "Anyone can submit lost and found" ON public.lost_and_found;
+CREATE POLICY "Anyone can submit lost and found" ON public.lost_and_found FOR INSERT TO anon, authenticated
+WITH CHECK (status = 'open' AND admin_notes IS NULL AND length(coalesce(first_name,'')) BETWEEN 1 AND 100 AND length(coalesce(description,'')) <= 5000 AND (coalesce(email,'') = '' OR (length(email) <= 255 AND email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$')));

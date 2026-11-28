@@ -85,8 +85,10 @@ const AdminLiveCheckin = () => {
 
   useEffect(() => { fetchEvents(); }, [fetchEvents]);
 
-  const fetchTickets = useCallback(async (eventId: string) => {
-    setTicketsLoading(true);
+  const refreshInFlight = useRef(false);
+  const fetchTickets = useCallback(async (eventId: string, background = false) => {
+    if (!background) { setTickets([]); setTicketsLoading(true); }
+    refreshInFlight.current = true;
     const requestId = ++ticketRequest.current;
     setTicketError(false);
     try {
@@ -113,13 +115,13 @@ const AdminLiveCheckin = () => {
       ticket_type_name: t.ticket_type_id ? (typeMap[t.ticket_type_id] || "Standard") : "Standard",
     })));
     } catch { if (requestId === ticketRequest.current) { setTickets([]); setTicketError(true); } }
-    finally { if (requestId === ticketRequest.current) setTicketsLoading(false); }
+    finally { if (requestId === ticketRequest.current) { setTicketsLoading(false); refreshInFlight.current = false; } }
   }, []);
 
   // Auto-refresh tickets every 10s
   useEffect(() => {
     if (!selectedEvent || !autoRefresh || ticketsLoading) return;
-    const interval = setInterval(() => fetchTickets(selectedEvent.id), 10000);
+    const interval = setInterval(() => { if (!refreshInFlight.current) fetchTickets(selectedEvent.id, true); }, 10000);
     return () => clearInterval(interval);
   }, [selectedEvent, autoRefresh, fetchTickets, ticketsLoading]);
 
@@ -263,7 +265,7 @@ const AdminLiveCheckin = () => {
                 </tr>
               </thead>
               <tbody>
-                <PagedItems items={filteredTickets} tableColumns={8}>{(t) => (
+                <PagedItems items={filteredTickets} tableColumns={8} resetKey={`${selectedEvent?.id ?? ""}|${search}`}>{(t) => (
                   <tr key={t.id} className="border-b border-border/50 hover:bg-muted/30 transition-colors">
                     <td className="py-2.5 pr-3">
                       {t.checked_in ? (

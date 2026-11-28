@@ -90,11 +90,21 @@ Deno.serve(async (req) => {
 
         console.log(`Lounge payment ${paymentId} confirmed for booking ${bookingId}`);
       } else if (payment.status === "failed" || payment.status === "canceled" || payment.status === "expired") {
-        await adminClient
+        const { data: cancelledRows } = await adminClient
           .from("lounge_bookings")
           .update({ status: "cancelled" })
           .eq("id", bookingId)
-          .eq("status", "pending");
+          .eq("status", "pending")
+          .select("id");
+
+        // Only notify once: when this webhook call actually cancelled the booking
+        if (cancelledRows && cancelledRows.length > 0) {
+          fetch(`${supabaseUrl}/functions/v1/send-booking-email`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${serviceRoleKey}` },
+            body: JSON.stringify({ booking_id: bookingId, payment_failed: true }),
+          }).catch(console.error);
+        }
 
         console.log(`Lounge payment ${paymentId} ${payment.status} – booking cancelled`);
       }
