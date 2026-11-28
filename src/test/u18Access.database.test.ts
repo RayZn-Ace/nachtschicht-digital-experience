@@ -27,11 +27,17 @@ const directInsert = (sql: postgres.TransactionSql) => sql`INSERT INTO public.u1
 const policyCount = async () => Number((await db`SELECT count(*) c FROM pg_policies WHERE tablename='u18_forms' AND cmd='INSERT'`)[0].c);
 
 async function denialSuite() {
+  // anon: no table grants at all.
+  await expect(as("anon", null, directInsert)).rejects.toThrow(/permission denied/);
+  await expect(as("anon", null, (s) => s`SELECT id FROM public.u18_forms`)).rejects.toThrow(/permission denied/);
+  await expect(as("anon", null, (s) => s`UPDATE public.u18_forms SET email='x@example.invalid'`)).rejects.toThrow(/permission denied/);
+  await expect(as("anon", null, (s) => s`DELETE FROM public.u18_forms`)).rejects.toThrow(/permission denied/);
+  // authenticated non-admin: no INSERT/UPDATE grant; SELECT/DELETE granted but RLS (admin-only) yields nothing.
+  await expect(as("authenticated", user, directInsert)).rejects.toThrow(/permission denied/);
+  await expect(as("authenticated", user, (s) => s`UPDATE public.u18_forms SET email='x@example.invalid'`)).rejects.toThrow(/permission denied/);
+  expect(await as("authenticated", user, (s) => s`SELECT id FROM public.u18_forms`)).toHaveLength(0);
+  expect(await as("authenticated", user, (s) => s`DELETE FROM public.u18_forms RETURNING id`)).toHaveLength(0);
   for (const [role, sub] of [["anon", null], ["authenticated", user]] as const) {
-    await expect(as(role, sub, directInsert)).rejects.toThrow(/permission denied/);
-    await expect(as(role, sub, (s) => s`SELECT id FROM public.u18_forms`)).rejects.toThrow(/permission denied/);
-    await expect(as(role, sub, (s) => s`UPDATE public.u18_forms SET email='x@example.invalid'`)).rejects.toThrow(/permission denied/);
-    await expect(as(role, sub, (s) => s`DELETE FROM public.u18_forms`)).rejects.toThrow(/permission denied/);
     await expect(as(role, sub, (s) => s`SELECT public.submit_u18_form(${db.json(form)}::jsonb,'e','i','h')`)).rejects.toThrow(/permission denied/);
   }
 }
@@ -41,11 +47,11 @@ describe.skipIf(!url)("U18 access against active definitions (isolated PostgreSQ
     await db.unsafe(readFileSync("src/test/fixtures/u18_active_2026-11-28.sql", "utf8"));
     await db`INSERT INTO public.events(id) VALUES (${event})`;
     await db`INSERT INTO public.user_roles(user_id, role) VALUES (${admin}, 'admin')`;
-    // Admin uses PostgREST as authenticated; grant only what the app grants admins (here: none on u18 -> mirrors live).
+    // Admin uses PostgREST as authenticated; fixture mirrors live grants (authenticated SELECT/DELETE, RLS admin-only).
   });
   afterAll(async () => { await db.end(); });
 
-  it("before: reintroduced direct insert policy exists but grants still deny anon/user everything", async () => {
+  it("before: reintroduced direct insert policy exists but grants/RLS still deny anon and non-admin users", async () => {
     expect(await policyCount()).toBe(1);
     await denialSuite();
   });
@@ -69,13 +75,13 @@ describe.skipIf(!url)("U18 access against active definitions (isolated PostgreSQ
 
   it("even if a future grant reappeared, anon direct insert stays denied by RLS after the fix; admin policy still reads", async () => {
     await db`INSERT INTO public.u18_forms ${db(form as Record<string, string>, cols as string[])}`; // superuser seed (as() rolls back)
-    await db`GRANT SELECT, INSERT ON public.u18_forms TO anon, authenticated`;
+    await db`GRANT SELECT, INSERT ON public.u18_forms TO anon`; await db`GRANT INSERT ON public.u18_forms TO authenticated`;
     try {
       await expect(as("anon", null, directInsert)).rejects.toThrow(/row-level security/);
       expect(await as("anon", null, (s) => s`SELECT id FROM public.u18_forms`)).toHaveLength(0);
       expect(await as("authenticated", user, (s) => s`SELECT id FROM public.u18_forms`)).toHaveLength(0);
       expect((await as("authenticated", admin, (s) => s`SELECT id FROM public.u18_forms`)) as unknown[]).toHaveLength(1);
-    } finally { await db`REVOKE SELECT, INSERT ON public.u18_forms FROM anon, authenticated`; }
+    } finally { await db`REVOKE SELECT, INSERT ON public.u18_forms FROM anon`; await db`REVOKE INSERT ON public.u18_forms FROM authenticated`; }
   });
 
   it("lounge failed-payment transition is claimed exactly once under parallel callbacks", async () => {

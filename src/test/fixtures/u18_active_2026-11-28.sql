@@ -13,7 +13,8 @@ CREATE TABLE public.u18_forms (id uuid NOT NULL DEFAULT gen_random_uuid() PRIMAR
 CREATE TABLE public.u18_rate_buckets (bucket text PRIMARY KEY, window_start timestamp with time zone DEFAULT now(), hits integer DEFAULT 0);
 ALTER TABLE public.u18_forms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.u18_rate_buckets ENABLE ROW LEVEL SECURITY;
--- Active grants: none for anon/authenticated on both tables.
+-- Active grants (live relacl re-read 2026-11-28 14:55 UTC): anon none; authenticated SELECT, DELETE, TRUNCATE, REFERENCES, TRIGGER (+MAINTAIN, PG17 only) on u18_forms; none on u18_rate_buckets.
+GRANT SELECT, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.u18_forms TO authenticated;
 GRANT ALL ON public.u18_forms, public.u18_rate_buckets TO service_role;
 
 CREATE OR REPLACE FUNCTION public.has_role(_user_id uuid, _role text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $function$

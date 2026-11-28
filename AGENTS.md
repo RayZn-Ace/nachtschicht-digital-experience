@@ -18,4 +18,5 @@
 - U18 PDF/mail access requires the submit token, an admin session or the service key (_shared/u18Access.ts); submissions are rate-limited atomically in the submit_u18_form RPC.
 - Ticket holds: create/confirm only via reserve_ticket_hold/confirm_ticket_hold (event row lock); hold 30 min, 20 min from start when <10% of a limited level is free, never extended — atomic quota and no late-paid oversell.
 - Public ticket availability uses get_ticket_availability and ticket_level_taken for both event/category quotas; refresh on expiry/focus, fail closed, never expose orders. Limit-update triggers shorten valid holds transactionally; category edits fail with retry on a concurrent event lock to avoid reversed-lock deadlocks.
-- Internal booking-mail triggers from webhooks go through _shared/bookingMailNotify.ts: awaited, single attempt, redacted failure logging — fire-and-forget loses mails silently and retries risk duplicates.
+- Internal booking-mail triggers from webhooks go through _shared/bookingMailNotify.ts: awaited with a bounded timeout, single attempt, redacted failure logging — fire-and-forget loses mails silently and retries risk duplicates.
+- Edge-function handler tests capture Deno.serve via _shared/testHarness.ts and mock all outbound fetches — tests exercise the real handler without network side effects.

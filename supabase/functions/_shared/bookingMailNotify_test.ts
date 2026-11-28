@@ -28,3 +28,13 @@ Deno.test("network error is surfaced as error class only, no retry", async () =>
   assertEquals(r, { ok: false, error: "TypeError" });
   assertEquals(f.calls.length, 1);
 });
+
+Deno.test("hanging call is aborted after the bounded wait and reported as timeout, no retry", async () => {
+  const calls: RequestInit[] = [];
+  const fn = ((_u: string, init: RequestInit) => { calls.push(init); return new Promise<Response>((_, rej) => init.signal!.addEventListener("abort", () => rej(init.signal!.reason))); }) as unknown as typeof fetch;
+  const t = Date.now();
+  const r = await notifyBookingMail(fn, "https://x", secret, { booking_id: "b" }, 50);
+  assertEquals(r, { ok: false, error: "timeout" });
+  assertEquals(calls.length, 1);
+  assertEquals(Date.now() - t < 2000, true);
+});
