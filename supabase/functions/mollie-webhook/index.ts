@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { notifyBookingMail } from "../_shared/bookingMailNotify.ts";
 import { loungePaymentMatches, ticketPaymentMatches } from "../_shared/paymentVerification.ts";
 
 const corsHeaders = {
@@ -99,11 +100,9 @@ Deno.serve(async (req) => {
 
         // Only notify once: when this webhook call actually cancelled the booking
         if (cancelledRows && cancelledRows.length > 0) {
-          fetch(`${supabaseUrl}/functions/v1/send-booking-email`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${serviceRoleKey}` },
-            body: JSON.stringify({ booking_id: bookingId, payment_failed: true }),
-          }).catch(console.error);
+          // Awaited, single attempt; failures are logged redacted (status/error class + booking id only).
+          const mail = await notifyBookingMail(fetch, supabaseUrl, serviceRoleKey, { booking_id: bookingId, payment_failed: true });
+          if (!mail.ok) console.error(`payment_failed mail not sent for booking ${bookingId}: ${mail.error}${mail.status ? ` (${mail.status})` : ""}`);
         }
 
         console.log(`Lounge payment ${paymentId} ${payment.status} – booking cancelled`);

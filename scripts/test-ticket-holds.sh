@@ -12,4 +12,4 @@ trap cleanup EXIT
 "${runner[@]}" "$bin/initdb" -D "$work/db" -A trust --no-locale >"$work/init.log"
 "${runner[@]}" "$bin/pg_ctl" -D "$work/db" -l "$work/server.log" -o "-k $work -p $port -h 127.0.0.1" start
 user=$(id -un); if [ "$(id -u)" = 0 ]; then user=nobody; fi
-HOLD_TEST_DATABASE_URL="postgres://$user@127.0.0.1:$port/postgres" bunx vitest run src/test/ticketHolds.database.test.ts
+HOLD_TEST_DATABASE_URL="postgres://$user@127.0.0.1:$port/postgres" bunx vitest run "${@:-src/test/ticketHolds.database.test.ts}"
