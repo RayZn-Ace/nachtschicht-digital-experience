@@ -10,7 +10,7 @@ export function withDeadline<T>(work: PromiseLike<T>, timeoutMs = READ_TIMEOUT_M
 
 // Only reads are bounded here. Never retry, abort or reinterpret a financial write.
 const READ_RPCS = new Set([
-  "get_lounge_availability", "validate_discount_code", "get_purchased_tickets",
+  "get_lounge_availability", "validate_discount_code", "get_purchased_tickets", "get_ticket_availability",
   "get_public_tracking_config",
 ]);
 

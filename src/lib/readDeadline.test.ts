@@ -20,6 +20,7 @@ describe("bounded read requests", () => {
   });
   it("includes safe availability and exact-code RPC but not unknown RPCs", () => {
     expect(isBoundedRead(`${origin}/rest/v1/rpc/get_lounge_availability`, { method: "POST" }, origin)).toBe(true);
+    expect(isBoundedRead(`${origin}/rest/v1/rpc/get_ticket_availability`, { method: "POST" }, origin)).toBe(true);
     expect(isBoundedRead(`${origin}/rest/v1/rpc/validate_discount_code`, { method: "POST" }, origin)).toBe(true);
     expect(isBoundedRead(`${origin}/rest/v1/rpc/unknown`, { method: "POST" }, origin)).toBe(false);
   });

@@ -16,6 +16,8 @@ import ScrollReveal from "@/components/ScrollReveal";
 import EventLoungeSection from "@/components/EventLoungeSection";
 import RichTextContent from "@/components/RichTextContent";
 import { Button } from "@/components/ui/button";
+import { useTicketAvailability } from "@/hooks/useTicketAvailability";
+import { ticketRemaining } from "@/lib/ticketAvailability";
 
 const TicketShopPage = () => {
   const { eventId } = useParams<{ eventId: string }>();
@@ -31,6 +33,9 @@ const TicketShopPage = () => {
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [buying, setBuying] = useState(false);
+  const { availability, failed: availabilityFailed, retry: retryAvailability } = useTicketAvailability(
+    eventId, Boolean(event && !(event as Event & { external_ticket_url?: string }).external_ticket_url),
+  );
 
   // Cart state
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -80,7 +85,7 @@ const TicketShopPage = () => {
         if (!eventId) return;
         const [eventRes, typesRes] = await Promise.all([
           supabase.from("events").select("*").eq("id", eventId).eq("is_published", true).single(),
-          supabase.from("ticket_types").select("*").eq("event_id", eventId).eq("is_active", true).order("sort_order"),
+          supabase.from("ticket_types").select("*").eq("event_id", eventId).eq("is_active", true).eq("is_public", true).order("sort_order"),
         ]);
         if (!current) return;
         if (eventRes.error || typesRes.error || !eventRes.data || !typesRes.data) throw new Error("Event data unavailable");
@@ -153,6 +158,8 @@ const TicketShopPage = () => {
   const globalSubtotal = useGlobalPrice ? globalQuantity * (event?.ticket_price || 0) : 0;
   const rawTotal = useGlobalPrice ? globalSubtotal : subtotal;
   const totalCount = useGlobalPrice ? globalQuantity : totalTickets;
+  const cartAvailable = Boolean(availability) && totalCount <= ticketRemaining(availability)
+    && (useGlobalPrice || ticketTypes.every((tt) => (cart[tt.id] || 0) <= ticketRemaining(availability, tt.id)));
 
   // Insurance calculation
   const insuranceEnabled = (event as any)?.insurance_enabled ?? false;
@@ -188,6 +195,11 @@ const TicketShopPage = () => {
 
   const updateCart = (typeId: string, delta: number) => {
     setCart((prev) => {
+      if (delta > 0) {
+        const count = Object.values(prev).reduce((sum, q) => sum + q, 0);
+        if (count >= ticketRemaining(availability)
+          || (prev[typeId] || 0) >= ticketRemaining(availability, typeId === "global" ? undefined : typeId)) return prev;
+      }
       const current = prev[typeId] || 0;
       const next = Math.max(0, current + delta);
       if (next === 0) {
@@ -232,6 +244,10 @@ const TicketShopPage = () => {
 
   const handlePurchase = async () => {
     if (totalCount === 0) return;
+    if (!cartAvailable) {
+      toast.error(lang === "de" ? "Die gewählte Menge ist nicht mehr verfügbar. Bitte Auswahl prüfen." : "The selected quantity is no longer available. Please review your selection.");
+      return;
+    }
     const email = user?.email || guestEmail;
     const name = guestName || user?.user_metadata?.full_name || "";
     if (!name.trim()) {
@@ -336,8 +352,8 @@ const TicketShopPage = () => {
   );
   if (!event) return <div className="flex items-center justify-center min-h-[60vh] text-muted-foreground">Event nicht gefunden.</div>;
 
-  const remaining = event.ticket_quantity - event.tickets_sold;
-  const soldOut = remaining <= 0;
+  const remaining = ticketRemaining(availability);
+  const soldOut = Boolean(availability) && remaining <= 0;
   const eventAreas = parseAreas(event.areas);
 
   const renderTicketPanel = () => {
@@ -372,6 +388,15 @@ const TicketShopPage = () => {
           </div>
         </ScrollReveal>
       );
+    }
+
+    if (!availability && !(useGlobalPrice && event.has_abendkasse)) {
+      return <div className="glass-card p-6 space-y-3" role="status">
+        <p className="text-muted-foreground">{availabilityFailed
+          ? (lang === "de" ? "Verfügbarkeit konnte nicht geladen werden." : "Availability could not be loaded.")
+          : (lang === "de" ? "Verfügbarkeit wird geprüft…" : "Checking availability…")}</p>
+        {availabilityFailed && <Button variant="outline" onClick={retryAvailability}>{lang === "de" ? "Erneut versuchen" : "Retry"}</Button>}
+      </div>;
     }
 
     if (step === 1) {
@@ -425,7 +450,7 @@ const TicketShopPage = () => {
                         <Minus size={16} />
                       </button>
                       <span className="text-lg font-bold text-foreground w-8 text-center">{globalQuantity}</span>
-                      <button onClick={() => updateCart("global", 1)} className="w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:bg-primary/90">
+                      <button onClick={() => updateCart("global", 1)} disabled={totalCount >= remaining} className="w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:bg-primary/90 disabled:opacity-50">
                         <Plus size={16} />
                       </button>
                     </div>
@@ -433,7 +458,7 @@ const TicketShopPage = () => {
                 ) : (
                   <div className="space-y-3">
                     {ticketTypes.map((tt) => {
-                      const ttRemaining = tt.quantity - tt.sold;
+                      const ttRemaining = ticketRemaining(availability, tt.id);
                       const ttSoldOut = ttRemaining <= 0;
                       return (
                         <div key={tt.id} className={`flex items-center justify-between p-4 border border-border rounded-lg ${ttSoldOut ? 'opacity-50' : ''}`}>
@@ -458,7 +483,7 @@ const TicketShopPage = () => {
                               <span className="text-lg font-bold text-foreground w-8 text-center">{cart[tt.id] || 0}</span>
                               <button
                                 onClick={() => updateCart(tt.id, 1)}
-                                disabled={(cart[tt.id] || 0) >= ttRemaining}
+                                disabled={(cart[tt.id] || 0) >= ttRemaining || totalCount >= remaining}
                                 className="w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:bg-primary/90 disabled:opacity-50"
                               >
                                 <Plus size={16} />
@@ -547,7 +572,7 @@ const TicketShopPage = () => {
                       setStep(2);
                     }
                   }}
-                  disabled={totalCount === 0}
+                  disabled={totalCount === 0 || !cartAvailable}
                   className="w-full py-4 bg-primary text-primary-foreground font-display text-xl tracking-wider rounded-md hover:bg-primary/90 transition-colors disabled:opacity-50"
                 >
                   {lang === "de" ? "WEITER ZUR BUCHUNG" : "CONTINUE TO CHECKOUT"}
@@ -701,7 +726,7 @@ const TicketShopPage = () => {
             </button>
             <button
               onClick={handlePurchase}
-              disabled={buying || (!user && !guestEmail) || !guestName.trim()}
+              disabled={buying || !cartAvailable || (!user && !guestEmail) || !guestName.trim()}
               className="flex-1 py-3 bg-primary text-primary-foreground font-display text-lg tracking-wider rounded-md hover:bg-primary/90 disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {buying ? <><Loader2 size={18} className="animate-spin" /> {lang === "de" ? "WIRD VERARBEITET..." : "PROCESSING..."}</> : lang === "de" ? (finalTotal > 0 ? "JETZT BEZAHLEN" : "JETZT BUCHEN") : (finalTotal > 0 ? "PAY NOW" : "BOOK NOW")}
@@ -944,7 +969,7 @@ const TicketShopPage = () => {
                       </div>
                     )}
                     <div className="flex items-center gap-4 mt-3">
-                      {!soldOut && remaining <= Math.ceil(event.ticket_quantity * 0.2) && (
+                      {availability && !soldOut && remaining <= Math.ceil(event.ticket_quantity * 0.2) && (
                         <span className="text-xs text-destructive font-semibold animate-pulse">
                           🔥 {lang === "de" ? `Nur noch ${remaining} Tickets!` : `Only ${remaining} tickets left!`}
                         </span>

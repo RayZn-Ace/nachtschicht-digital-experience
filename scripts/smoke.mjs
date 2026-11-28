@@ -18,4 +18,17 @@ await check("public events read", `${SUPA}/rest/v1/events?select=id&is_published
 await check("lounge availability rpc", `${SUPA}/rest/v1/rpc/get_lounge_availability`, { method: "POST", headers: { ...h, "Content-Type": "application/json" }, body: "{}" }, (r) => r.ok);
 await check("anon cannot read tickets", `${SUPA}/rest/v1/tickets?select=id&limit=1`, { headers: h }, (r, t) => !r.ok || t.trim() === "[]");
 await check("anon cannot read u18 forms", `${SUPA}/rest/v1/u18_forms?select=id&limit=1`, { headers: h }, (r, t) => !r.ok || t.trim() === "[]");
+try {
+  const r = await fetch(`${SUPA}/rest/v1/events?select=id&is_published=eq.true&order=date.desc&limit=1`, { headers: h, signal: AbortSignal.timeout(15000) });
+  const [event] = r.ok ? await r.json() : [];
+  if (!event) { fail++; console.log("FAIL no public event for availability read"); }
+  else await check("public ticket availability aggregates only", `${SUPA}/rest/v1/rpc/get_ticket_availability`, {
+    method: "POST", headers: { ...h, "Content-Type": "application/json" }, body: JSON.stringify({ p_event_id: event.id }),
+  }, (response, body) => {
+    const a = JSON.parse(body);
+    return response.ok && a?.event_id === event.id && Array.isArray(a.types)
+      && Object.keys(a).sort().join() === "as_of,event_id,next_expiry,remaining,types"
+      && a.types.every((t) => Object.keys(t).sort().join() === "id,remaining");
+  });
+} catch { fail++; console.log("FAIL public availability read"); }
 process.exit(fail ? 1 : 0);

@@ -64,6 +64,13 @@
       "when": 1795821942479,
       "tag": "0008_ticket_hold_conflict_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795823833467,
+      "tag": "0009_ticket_availability_limit_holds",
+      "breakpoints": true
     }
   ]
 }
