@@ -10,7 +10,7 @@ const event = "10000000-0000-0000-0000-0000000000aa";
 const admin = "30000000-0000-0000-0000-000000000001";
 const user = "30000000-0000-0000-0000-000000000002";
 const form = { event_id: event, event_title: "Synthetic", parent_name: "P", parent_address: "A", parent_phone: "0", parent_birthday: "1980-01-01", minor_name: "M", minor_address: "A", minor_phone: "0", minor_birthday: "2010-01-01", parent_country: "Deutschland", minor_country: "Deutschland", email: "synthetic@example.invalid" };
-const cols = Object.keys(form);
+const cols = Object.keys(form) as (keyof typeof form)[];
 
 // Run statements as a PostgREST-like role inside a rolled-back transaction.
 async function as(role: string, sub: string | null, fn: (sql: postgres.TransactionSql) => Promise<unknown>) {
@@ -23,7 +23,7 @@ async function as(role: string, sub: string | null, fn: (sql: postgres.Transacti
     });
   } catch (e: any) { if (e?.rollback) return e.r; throw e; }
 }
-const directInsert = (sql: postgres.TransactionSql) => sql`INSERT INTO public.u18_forms ${sql(form, ...cols)} RETURNING id`;
+const directInsert = (sql: postgres.TransactionSql) => sql`INSERT INTO public.u18_forms ${sql(form as Record<string, string>, cols as string[])} RETURNING id`;
 const policyCount = async () => Number((await db`SELECT count(*) c FROM pg_policies WHERE tablename='u18_forms' AND cmd='INSERT'`)[0].c);
 
 async function denialSuite() {
@@ -68,7 +68,7 @@ describe.skipIf(!url)("U18 access against active definitions (isolated PostgreSQ
   });
 
   it("even if a future grant reappeared, anon direct insert stays denied by RLS after the fix; admin policy still reads", async () => {
-    await db`INSERT INTO public.u18_forms ${db(form, ...cols)}`; // superuser seed (as() rolls back)
+    await db`INSERT INTO public.u18_forms ${db(form as Record<string, string>, cols as string[])}`; // superuser seed (as() rolls back)
     await db`GRANT SELECT, INSERT ON public.u18_forms TO anon, authenticated`;
     try {
       await expect(as("anon", null, directInsert)).rejects.toThrow(/row-level security/);
