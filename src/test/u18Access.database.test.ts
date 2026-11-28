@@ -84,6 +84,30 @@ describe.skipIf(!url)("U18 access against active definitions (isolated PostgreSQ
     } finally { await db`REVOKE SELECT, INSERT ON public.u18_forms FROM anon`; await db`REVOKE INSERT ON public.u18_forms FROM authenticated`; }
   });
 
+  it("truncate fix: authenticated loses only TRUNCATE; other grants, policies, RPCs unchanged", async () => {
+    const grants = () => db`SELECT a.grantee::regrole::text g, a.privilege_type p FROM pg_class c, aclexplode(c.relacl) a WHERE c.oid='public.u18_forms'::regclass ORDER BY 1,2`;
+    const policies = () => db`SELECT polname, polcmd::text, pg_get_expr(polqual, polrelid) q FROM pg_policy WHERE polrelid='public.u18_forms'::regclass ORDER BY 1`;
+    const fns = () => db`SELECT proname, md5(pg_get_functiondef(oid)) h, proacl::text acl FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('submit_u18_form','u18_take_slot','claim_u18_email_send','has_role') ORDER BY 1`;
+    const [g0, p0, f0] = [await grants(), await policies(), await fns()];
+    expect(g0.filter((r) => r.g === "authenticated").map((r) => r.p)).toEqual(["DELETE", "MAINTAIN", "REFERENCES", "SELECT", "TRIGGER", "TRUNCATE"]);
+    await expect(as("authenticated", user, (s) => s`SELECT 1`.then(() => s`TRUNCATE public.u18_forms`))).resolves.toBeDefined(); // before: allowed (rolled back)
+    await db.unsafe(readFileSync("supabase/pending/20261128_u18_revoke_truncate_authenticated.sql", "utf8"));
+    const g1 = await grants();
+    expect(g1).toEqual(g0.filter((r) => !(r.g === "authenticated" && r.p === "TRUNCATE")));
+    expect(await policies()).toEqual(p0);
+    expect(await fns()).toEqual(f0);
+    await expect(as("authenticated", user, (s) => s`TRUNCATE public.u18_forms`)).rejects.toThrow(/permission denied/);
+    await expect(as("authenticated", admin, (s) => s`TRUNCATE public.u18_forms`)).rejects.toThrow(/permission denied/);
+    await expect(as("anon", null, (s) => s`TRUNCATE public.u18_forms`)).rejects.toThrow(/permission denied/);
+    await denialSuite();
+    expect(((await as("authenticated", admin, (s) => s`SELECT id FROM public.u18_forms`)) as unknown[]).length).toBeGreaterThan(0);
+    expect(((await as("authenticated", admin, (s) => s`DELETE FROM public.u18_forms RETURNING id`)) as unknown[]).length).toBeGreaterThan(0);
+    const id = await as("service_role", null, async (s) => (await s`SELECT public.submit_u18_form(${db.json(form)}::jsonb,'e3','i3','hash3') id`)[0].id);
+    expect(id).toBeTruthy();
+    // Live pg_get_functiondef md5 read 2026-11-28 16:00 UTC (claim_u18_email_send not mirrored in fixture).
+    expect(f0.map((r) => [r.proname, r.h])).toEqual([["has_role", "c8c281724c5da820d8219ceda02d4b41"], ["submit_u18_form", "6269062fc7f99e3c4ca19329dbaee175"], ["u18_take_slot", "9961a626bb32c8058dab00561fc4b991"]]);
+  });
+
   it("lounge failed-payment transition is claimed exactly once under parallel callbacks", async () => {
     await db`CREATE TABLE public.lounge_bookings_t(id uuid PRIMARY KEY, status text)`;
     const b = "40000000-0000-0000-0000-000000000001";
