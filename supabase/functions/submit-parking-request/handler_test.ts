@@ -61,6 +61,7 @@ function world(opts: { resend?: Mode; rateLimited?: boolean; storageFails?: bool
 const visit = addDays(berlinParts(Date.now()).date, -5);
 const base: Record<string, string> = { first_name: "Mia", last_name: "Muster", email: "mia@example.invalid", case_number: "syn-2026/0001", license_plate: "KL-NS 123", plate_country: "DE",
   location_confirmed: "yes", guest_confirmed: "yes", privacy_accepted: "yes", visit_date: visit, entry_date: visit, entry_time: "22:30", duration: "04:10" };
+const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 0xff, 0xd9]);
 const PDF = new TextEncoder().encode("%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
 async function post(over: Record<string, string> = {}, file?: { bytes: Uint8Array; name: string; type: string }) {
   const fd = new FormData();
@@ -78,7 +79,7 @@ const only = (w: any) => [...w.rows.values()][0];
 Deno.test("eligible request: stored, one mail to the fixed recipient, exact success message, letter not forwarded", async () => {
   const w = world();
   try {
-    const r = await post({}, { bytes: PDF, name: "brief.pdf", type: "application/pdf" });
+    const r = await post({}, { bytes: JPG, name: "brief.jpg", type: "image/jpeg" });
     assertEquals(r.status, 200);
     assertEquals(r.body, { status: "sent", message: "Ihre Angaben erfüllen die Bedingungen. Wir haben BetterPark um Stornierung gebeten." });
     assertEquals(w.sends().length, 1);
@@ -91,8 +92,8 @@ Deno.test("eligible request: stored, one mail to the fixed recipient, exact succ
     assertEquals([row.decision, row.mail_status, row.mail_provider_id, row.mail_error], ["eligible", "sent", "email_synthetic_1", null]);
     assert(Date.parse(row.mail_sent_at) > 0);
     assertEquals(w.uploads.length, 1);
-    assert(w.uploads[0].path.startsWith(`${row.id}/`) && w.uploads[0].path.endsWith(".pdf") && !w.uploads[0].path.includes("brief"));
-    assertEquals([row.file_mime, row.file_size], ["application/pdf", PDF.length]);
+    assert(w.uploads[0].path.startsWith(`${row.id}/`) && w.uploads[0].path.endsWith(".jpg") && !w.uploads[0].path.includes("brief"));
+    assertEquals([row.file_mime, row.file_size], ["image/jpeg", JPG.length]);
   } finally { w.f.restore(); }
 });
 
@@ -144,12 +145,12 @@ Deno.test("missing mail key is a visible configuration failure, not a sent mail"
 Deno.test("damaged, mislabelled or oversized uploads are correctable form errors; no file is fine", async () => {
   const w = world();
   try {
-    for (const bytes of [PDF.subarray(0, 12), new TextEncoder().encode("<html><script>1</script></html>"), new Uint8Array(0)]) {
+    for (const bytes of [PDF, JPG.subarray(0, 8), new TextEncoder().encode("<html><script>1</script></html>"), new Uint8Array(0)]) {
       const r = await post({}, { bytes, name: "brief.pdf", type: "application/pdf" });
       assertEquals(r.status, 400);
       assert(r.body.fields.file.includes("beschädigt"));
     }
-    const big = new Uint8Array(8 * 1024 * 1024 + 1); big.set(PDF);
+    const big = new Uint8Array(8 * 1024 * 1024 + 1); big.set(JPG);
     assert((await post({}, { bytes: big, name: "b.pdf", type: "application/pdf" })).body.fields.file.includes("8 MB"));
     assertEquals([w.rows.size, w.uploads.length, w.sends().length], [0, 0, 0]);
     assertEquals((await post()).body.status, "sent");
@@ -160,7 +161,7 @@ Deno.test("damaged, mislabelled or oversized uploads are correctable form errors
 Deno.test("storage failure does not block the request and is reported", async () => {
   const w = world({ storageFails: true });
   try {
-    const r = await post({}, { bytes: PDF, name: "b.pdf", type: "application/pdf" });
+    const r = await post({}, { bytes: JPG, name: "b.jpg", type: "image/jpeg" });
     assertEquals(r.body.status, "sent");
     assert(r.body.file_note.includes("nicht gespeichert"));
   } finally { w.f.restore(); }

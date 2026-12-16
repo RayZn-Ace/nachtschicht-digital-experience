@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
     else {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const kind = sniffUpload(bytes);
-      if (!kind) fields.file = "Die Datei ist beschädigt oder kein unterstütztes Format. Erlaubt sind JPG, PNG, WebP oder PDF. Sie können die Anfrage auch ohne Datei senden.";
+      if (!kind) fields.file = "Die Datei ist beschädigt oder kein unterstütztes Format. Erlaubt sind nur Fotos (JPG, PNG oder WebP), keine PDF-Dateien. Sie können die Anfrage auch ohne Datei senden.";
       else upload = { bytes, ...kind };
     }
   }

@@ -186,11 +186,11 @@ const ParkingPage = () => {
 
               {heading(5, "NACHWEIS & HINWEIS")}
               <div>
-                <Label htmlFor="file" className="text-sm text-foreground">Foto oder PDF der Zahlungsaufforderung (optional)</Label>
-                <Input id="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-invalid={!!errors.file}
+                <Label htmlFor="file" className="text-sm text-foreground">Foto der Zahlungsaufforderung (optional)</Label>
+                <Input id="file" type="file" accept="image/jpeg,image/png,image/webp" aria-invalid={!!errors.file}
                   onChange={(e) => { setFile(e.target.files?.[0] ?? null); setErrors(({ file: _, ...rest }) => rest); }}
                   className="mt-1 bg-muted border-border file:text-foreground" />
-                <p className="text-xs text-muted-foreground mt-1">JPG, PNG, WebP oder PDF, höchstens 8 MB. Nur für unsere interne Prüfung, wird nicht an BetterPark weitergeleitet.</p>
+                <p className="text-xs text-muted-foreground mt-1">Nur Fotos (JPG, PNG oder WebP), höchstens 8 MB. PDF-Dateien werden nicht angenommen. Nur für unsere interne Prüfung, wird nicht an BetterPark weitergeleitet.</p>
                 {err("file")}
               </div>
               <div>

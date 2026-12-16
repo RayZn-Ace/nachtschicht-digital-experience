@@ -161,15 +161,14 @@ export function reasonText(code: string, v: { visit_date: string; entry_at: numb
   }
 }
 
-export type Sniffed = { mime: "image/jpeg" | "image/png" | "image/webp" | "application/pdf"; ext: string };
+export type Sniffed = { mime: "image/jpeg" | "image/png" | "image/webp"; ext: string };
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
-/** Real file type from content, never from the client-supplied name or MIME type. */
+/** Real file type from content, never from the client-supplied name or MIME type. Photos only: PDFs are not accepted (owner decision, no virus scanner). */
 export function sniffUpload(b: Uint8Array): Sniffed | null {
   const at = (i: number, ...x: number[]) => x.every((v, k) => b[i + k] === v);
   const tail = new TextDecoder("latin1").decode(b.subarray(Math.max(0, b.length - 1024)));
   if (b.length >= 4 && at(0, 0xff, 0xd8, 0xff) && at(b.length - 2, 0xff, 0xd9)) return { mime: "image/jpeg", ext: "jpg" };
   if (b.length >= 24 && at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) && tail.includes("IEND")) return { mime: "image/png", ext: "png" };
   if (b.length >= 16 && at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return { mime: "image/webp", ext: "webp" };
-  if (b.length >= 32 && at(0, 0x25, 0x50, 0x44, 0x46, 0x2d) && tail.includes("%%EOF")) return { mime: "application/pdf", ext: "pdf" };
   return null;
 }

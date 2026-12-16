@@ -126,9 +126,9 @@ describe("mail to BetterPark", () => {
 describe("upload type detection by content", () => {
   const bytes = (...x: number[]) => new Uint8Array(x);
   const pdf = new TextEncoder().encode("%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
-  it("accepts real JPEG/PNG/PDF and rejects renamed, truncated or empty files", () => {
+  it("accepts real photos and rejects PDFs, renamed, truncated or empty files", () => {
     expect(sniffUpload(bytes(0xff, 0xd8, 0xff, 0xe0, 1, 2, 0xff, 0xd9))?.mime).toBe("image/jpeg");
-    expect(sniffUpload(pdf)?.mime).toBe("application/pdf");
+    expect(sniffUpload(pdf)).toBeNull();
     expect(sniffUpload(pdf.subarray(0, 20))).toBeNull();
     expect(sniffUpload(bytes(0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4))).toBeNull();
     expect(sniffUpload(new TextEncoder().encode("<html><script>alert(1)</script></html>"))).toBeNull();
