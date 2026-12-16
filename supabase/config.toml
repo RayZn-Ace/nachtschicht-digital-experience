@@ -34,3 +34,9 @@ verify_jwt = false
 verify_jwt = false
 [functions.submit-u18-form]
 verify_jwt = false
+
+[functions.submit-parking-request]
+verify_jwt = false
+
+[functions.resend-parking-mail]
+verify_jwt = false

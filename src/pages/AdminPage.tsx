@@ -26,6 +26,7 @@ import AdminPhotoReports from "@/components/AdminPhotoReports";
 import AdminApplicants from "@/components/AdminApplicants";
 import AdminCustomers from "@/components/AdminCustomers";
 import AdminLostAndFound from "@/components/AdminLostAndFound";
+import AdminParking from "@/components/AdminParking";
 import AdminCsvMigration from "@/components/AdminCsvMigration";
 import AdminLoungeManagement from "@/components/AdminLoungeManagement";
 import AdminUserManagement from "@/components/AdminUserManagement";
@@ -48,7 +49,7 @@ interface Genre {
 const AdminPage = () => {
   const { user, isAdmin, loading, signOut } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const validTabs = ["events", "ticketcenter", "livecheckin", "albums", "newsletter", "u18", "tracking", "tags", "codes", "lounges", "loungemanage", "drinks", "holidays", "invoiceconfig", "revenue", "controlling", "reports", "applicants", "customers", "lostfound", "csvmigration", "usermanagement"] as const;
+  const validTabs = ["events", "ticketcenter", "livecheckin", "albums", "newsletter", "u18", "tracking", "tags", "codes", "lounges", "loungemanage", "drinks", "holidays", "invoiceconfig", "revenue", "controlling", "reports", "applicants", "customers", "lostfound", "parking", "csvmigration", "usermanagement"] as const;
   type TabType = typeof validTabs[number];
   const urlTab = searchParams.get("tab") as TabType | null;
   const [tab, setTabState] = useState<TabType>(validTabs.includes(urlTab as any) ? urlTab! : "events");
@@ -794,6 +795,8 @@ const AdminPage = () => {
           <AdminCsvMigration />
         ) : tab === "lostfound" ? (
           <AdminLostAndFound />
+        ) : tab === "parking" ? (
+          <AdminParking />
         ) : tab === "customers" ? (
           <AdminCustomers />
         ) : tab === "applicants" ? (

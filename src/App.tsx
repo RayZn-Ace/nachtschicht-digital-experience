@@ -38,6 +38,7 @@ import ScannerPage from "./pages/ScannerPage";
 import ProfilPage from "./pages/ProfilPage";
 import MeinBereichPage from "./pages/MeinBereichPage";
 import FundgrubePage from "./pages/FundgrubePage";
+import ParkingPage from "./pages/ParkingPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -85,6 +86,7 @@ const App = () => {
                     <Route path="/profil" element={<ProfilPage />} />
                     <Route path="/mein-bereich" element={<MeinBereichPage />} />
                     <Route path="/fundgrube" element={<FundgrubePage />} />
+                    <Route path="/parking" element={<ParkingPage />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </Layout>

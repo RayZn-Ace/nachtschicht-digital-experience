@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Calendar, ShoppingCart, Ticket, Tags,
   Image, Mail, FileText, Flag, Sofa, Wine, Sparkles, Users,
   Search, BarChart3, TrendingUp, Receipt, Settings, QrCode,
-  ArrowLeft, LogOut, Menu, X, FileSpreadsheet, Shield,
+  ArrowLeft, LogOut, Menu, X, FileSpreadsheet, Shield, CarFront,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -52,6 +52,7 @@ const ADMIN_CATEGORIES: AdminCategory[] = [
       { label: "Feiertage", tab: "holidays", icon: Sparkles },
       { label: "Bewerber", tab: "applicants", icon: Users },
       { label: "Fundgrube", tab: "lostfound", icon: Search },
+      { label: "Parking", tab: "parking", icon: CarFront },
     ],
   },
   {

@@ -1161,6 +1161,115 @@ export type Database = {
         }
         Relationships: []
       }
+      parking_requests: {
+        Row: {
+          case_key: string
+          case_number: string
+          created_at: string
+          decision: string
+          decision_reasons: string[]
+          duration_minutes: number | null
+          email: string
+          entry_at: string
+          exit_at: string
+          exit_source: string
+          file_mime: string | null
+          file_path: string | null
+          file_size: number | null
+          first_name: string
+          guest_confirmed: boolean
+          guest_note: string | null
+          id: string
+          last_name: string
+          license_plate: string
+          location_confirmed: boolean
+          location_label: string
+          mail_attempts: number
+          mail_claimed_at: string | null
+          mail_error: string | null
+          mail_key_gen: number
+          mail_key_started_at: string | null
+          mail_provider_id: string | null
+          mail_sent_at: string | null
+          mail_status: string
+          phone: string | null
+          plate_country: string
+          violation_at: string | null
+          visit_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          case_key: string
+          case_number: string
+          created_at?: string
+          decision: string
+          decision_reasons?: string[]
+          duration_minutes?: number | null
+          email: string
+          entry_at: string
+          exit_at: string
+          exit_source: string
+          file_mime?: string | null
+          file_path?: string | null
+          file_size?: number | null
+          first_name: string
+          guest_confirmed: boolean
+          guest_note?: string | null
+          id?: string
+          last_name: string
+          license_plate: string
+          location_confirmed: boolean
+          location_label: string
+          mail_attempts?: number
+          mail_claimed_at?: string | null
+          mail_error?: string | null
+          mail_key_gen?: number
+          mail_key_started_at?: string | null
+          mail_provider_id?: string | null
+          mail_sent_at?: string | null
+          mail_status: string
+          phone?: string | null
+          plate_country?: string
+          violation_at?: string | null
+          visit_date: string
+        }
+        Update: {
+          case_key?: string
+          case_number?: string
+          created_at?: string
+          decision?: string
+          decision_reasons?: string[]
+          duration_minutes?: number | null
+          email?: string
+          entry_at?: string
+          exit_at?: string
+          exit_source?: string
+          file_mime?: string | null
+          file_path?: string | null
+          file_size?: number | null
+          first_name?: string
+          guest_confirmed?: boolean
+          guest_note?: string | null
+          id?: string
+          last_name?: string
+          license_plate?: string
+          location_confirmed?: boolean
+          location_label?: string
+          mail_attempts?: number
+          mail_claimed_at?: string | null
+          mail_error?: string | null
+          mail_key_gen?: number
+          mail_key_started_at?: string | null
+          mail_provider_id?: string | null
+          mail_sent_at?: string | null
+          mail_status?: string
+          phone?: string | null
+          plate_country?: string
+          violation_at?: string | null
+          visit_date?: string
+        }
+        Relationships: []
+      }
       permissions: {
         Row: {
           created_at: string
@@ -1978,6 +2087,50 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_parking_mail: {
+        Args: { p_id: string; p_resend: boolean }
+        Returns: {
+          case_key: string
+          case_number: string
+          created_at: string
+          decision: string
+          decision_reasons: string[]
+          duration_minutes: number | null
+          email: string
+          entry_at: string
+          exit_at: string
+          exit_source: string
+          file_mime: string | null
+          file_path: string | null
+          file_size: number | null
+          first_name: string
+          guest_confirmed: boolean
+          guest_note: string | null
+          id: string
+          last_name: string
+          license_plate: string
+          location_confirmed: boolean
+          location_label: string
+          mail_attempts: number
+          mail_claimed_at: string | null
+          mail_error: string | null
+          mail_key_gen: number
+          mail_key_started_at: string | null
+          mail_provider_id: string | null
+          mail_sent_at: string | null
+          mail_status: string
+          phone: string | null
+          plate_country: string
+          violation_at: string | null
+          visit_date: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "parking_requests"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       claim_u18_email_send: {
         Args: { p_id: string; p_max: number }
         Returns: boolean
@@ -2017,6 +2170,10 @@ export type Database = {
       shorten_scarce_ticket_holds: {
         Args: { p_event_id: string }
         Returns: undefined
+      }
+      submit_parking_request: {
+        Args: { p_email_key: string; p_ip_key: string; p_row: Json }
+        Returns: Json
       }
       submit_u18_form: {
         Args: {

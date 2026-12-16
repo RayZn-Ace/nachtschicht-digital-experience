@@ -104,6 +104,7 @@ const translations: Record<string, Record<Lang, string>> = {
   "nav.sub.jobs": { de: "Jobs", en: "Jobs" },
   "nav.sub.contact": { de: "Kontakt", en: "Contact" },
   "nav.sub.lostfound": { de: "Fundgrube", en: "Lost & Found" },
+  "nav.sub.parking": { de: "Parking", en: "Parking" },
 
   // Lounges page
   "lounges.title": { de: "VIP", en: "VIP" },

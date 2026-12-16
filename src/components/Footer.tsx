@@ -30,6 +30,7 @@ const Footer = () => {
                 { label: t("nav.hours"), path: "/oeffnungszeiten" },
                 { label: t("nav.faq"), path: "/faq" },
                 { label: t("nav.jobs"), path: "/jobs" },
+                { label: t("nav.sub.parking"), path: "/parking" },
                 { label: t("nav.contact"), path: "/kontakt" },
               ].map((item) => (
                 <Link key={item.path} to={item.path} className="text-muted-foreground text-sm hover:text-primary transition-colors">

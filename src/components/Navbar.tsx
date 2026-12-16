@@ -4,7 +4,7 @@ import {
   Menu, X, Sun, Moon, Globe, LayoutDashboard, Calendar, Ticket, Image, Mail, User,
   FileText, Tags, ShoppingCart, Sofa, Wine, Sparkles, Receipt, TrendingUp,
   Flag, Users, QrCode, ArrowLeft, Settings, BarChart3, ChevronDown,
-  PartyPopper, Star, HelpCircle, Briefcase, MessageSquare, Camera, Building2, GlassWater, Search,
+  PartyPopper, Star, HelpCircle, Briefcase, MessageSquare, Camera, Building2, GlassWater, Search, CarFront,
 } from "lucide-react";
 import { useTheme } from "@/hooks/useTheme";
 import { useI18n } from "@/hooks/useI18n";
@@ -67,6 +67,7 @@ const ADMIN_CATEGORIES: AdminCategory[] = [
       { label: "Feiertage", tab: "holidays", icon: Sparkles },
       { label: "Bewerber", tab: "applicants", icon: Users },
       { label: "Fundgrube", tab: "lostfound", icon: Search },
+      { label: "Parking", tab: "parking", icon: CarFront },
     ],
   },
   {
@@ -109,6 +110,7 @@ const PUBLIC_CATEGORIES: NavCategory[] = [
       { label: "nav.sub.jobs", path: "/jobs", icon: Briefcase },
       { label: "nav.sub.contact", path: "/kontakt", icon: MessageSquare },
       { label: "nav.sub.lostfound", path: "/fundgrube", icon: Search },
+      { label: "nav.sub.parking", path: "/parking", icon: CarFront },
     ],
   },
 ];
