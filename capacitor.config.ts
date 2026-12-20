@@ -5,8 +5,8 @@ const config: CapacitorConfig = {
   appName: 'Nachtschicht',
   webDir: 'dist',
   server: {
-    url: 'https://56ca72fb-10ff-4d66-aaa5-9f4252cc9025.lovableproject.com?forceHideBadge=true',
-    cleartext: true,
+    // The store app always loads the published site, so it can never run an outdated copy of the web code.
+    url: 'https://nachtschicht-kaiserslautern.app',
   },
   plugins: {
     App: {
