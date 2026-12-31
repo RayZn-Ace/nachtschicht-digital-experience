@@ -1,3 +1,4 @@
+import { clientOrigin, DAY, dedupe, guard, hashKey, HOUR, isServiceCall, limited, MIN, origin, readJson, service, target, tooLarge } from "../_shared/costGuard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { resolveU18Caller } from "../_shared/u18Access.ts";
 
@@ -79,7 +80,9 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { form_id, token } = await req.json();
+    const parsed = await readJson(req, 4000);
+    if (!parsed.ok) return tooLarge(parsed.status, corsHeaders);
+    const { form_id, token } = parsed.body;
     if (typeof form_id !== "string" || !/^[0-9a-f-]{36}$/i.test(form_id)) {
       return new Response(JSON.stringify({ error: "form_id required" }), {
         status: 400,
@@ -98,6 +101,15 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
+
+    // Kostenschutz vor Zugriffsprüfung, PDF und Versand (zusätzlich zur bestehenden Höchstzahl je Formular).
+    if (!isServiceCall(req, serviceRoleKey)) {
+      const g = await guard(adminClient, "mail_u18", [
+        target(form_id.toLowerCase(), 6, HOUR), origin(await clientOrigin(req), 120, HOUR),
+        service(1500, HOUR), service(6000, DAY),
+      ], { failOpen: true });
+      if (!g.ok) return limited(g, corsHeaders);
+    }
 
     const { data: form, error: formErr } = await adminClient
       .from("u18_forms")

@@ -1,4 +1,4 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { clientOrigin, DAY, EMAIL_RE, escapeHtml, guard, hashKey, HOUR, limited, origin, readJson, service, target, tooLarge } from "../_shared/costGuard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -16,13 +16,27 @@ interface ReservationNotification {
   message?: string;
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const body = (await req.json()) as ReservationNotification;
+    if (req.method !== "POST") return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const parsed = await readJson(req, 12_000);
+    if (!parsed.ok) return tooLarge(parsed.status, corsHeaders);
+    const clean = (v: unknown, max: number) => typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max) : "";
+    const rawEmail = typeof parsed.body.email === "string" ? parsed.body.email : "";
+    const rawName = clean(parsed.body.name, 200), rawDate = clean(parsed.body.date, 10), guests = Number(parsed.body.guest_count);
+    if (!rawName || rawEmail.length > 255 || !EMAIL_RE.test(rawEmail) || !/^\d{4}-\d{2}-\d{2}$/.test(rawDate) || Number.isNaN(Date.parse(rawDate))
+      || !Number.isInteger(guests) || guests < 1 || guests > 100) {
+      return new Response(JSON.stringify({ error: "Ungültige Angaben" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    // Maskierte Werte für den Mailtext; Betreff und Empfänger nutzen die geprüften Rohwerte.
+    const body: ReservationNotification = {
+      name: escapeHtml(rawName), email: escapeHtml(rawEmail), phone: escapeHtml(clean(parsed.body.phone, 40)) || undefined, date: rawDate,
+      guest_count: guests, lounge_type: escapeHtml(clean(parsed.body.lounge_type, 60)), message: escapeHtml(clean(parsed.body.message, 2000)) || undefined,
+    };
 
     const resendApiKey = Deno.env.get("RESEND_API_KEY");
     if (!resendApiKey) {
@@ -37,6 +51,21 @@ serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
+
+    // Vor jedem Versand: Ziel, Herkunft und Dienstkontingent atomar reservieren.
+    const ip = await clientOrigin(req), mailKey = await hashKey(rawEmail.toLowerCase());
+    const g = await guard(supabase, "mail_reservation", [
+      target(mailKey, 3, HOUR), target(mailKey, 6, DAY), origin(ip, 10, HOUR),
+      service(40, HOUR), service(200, DAY),
+    ]);
+    if (!g.ok) return limited(g, corsHeaders);
+
+    // Mails nur zu einer soeben gespeicherten Reservierung: verhindert Versand an beliebige fremde Adressen.
+    const { data: recent, error: recentErr } = await supabase.from("reservations").select("id")
+      .eq("email", rawEmail).eq("date", rawDate).gte("created_at", new Date(Date.now() - 15 * 60_000).toISOString()).limit(1);
+    if (recentErr || !recent?.length) {
+      return new Response(JSON.stringify({ success: false, reason: "no_reservation" }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
 
     const { data: config } = await supabase
       .from("invoice_config")
@@ -65,7 +94,7 @@ serve(async (req) => {
       year: "numeric",
     });
 
-    const subject = `🆕 Neue VIP-Reservierung von ${body.name} – ${formattedDate}`;
+    const subject = `🆕 Neue VIP-Reservierung von ${rawName.slice(0, 80)} – ${formattedDate}`;
 
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #111; color: #eee; padding: 32px; border-radius: 12px;">
@@ -101,7 +130,7 @@ serve(async (req) => {
 
     const adminData = await adminRes.json();
     if (!adminRes.ok) {
-      console.error("Resend admin error:", adminData);
+      console.error("Resend admin error:", adminRes.status);
     }
 
     // 2) Guest confirmation email
@@ -133,7 +162,7 @@ serve(async (req) => {
       },
       body: JSON.stringify({
         from: `${clubName} <noreply@nachtschicht-kaiserslautern.app>`,
-        to: [body.email],
+        to: [rawEmail],
         subject: guestSubject,
         html: guestHtml,
       }),
@@ -141,7 +170,7 @@ serve(async (req) => {
 
     const guestData = await guestRes.json();
     if (!guestRes.ok) {
-      console.error("Resend guest error:", guestData);
+      console.error("Resend guest error:", guestRes.status);
     }
 
     return new Response(
@@ -153,8 +182,8 @@ serve(async (req) => {
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (err) {
-    console.error("Edge function error:", err);
-    return new Response(JSON.stringify({ error: err.message }), {
+    console.error("Edge function error:", err instanceof Error ? err.name : "error");
+    return new Response(JSON.stringify({ error: "Failed" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

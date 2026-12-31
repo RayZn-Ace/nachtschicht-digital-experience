@@ -1,4 +1,5 @@
 import { markPaymentRedirect } from "@/lib/pwaUpdate";
+import { backoffDelay } from "@/lib/polling";
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -125,8 +126,9 @@ const TicketShopPage = () => {
           // Clean URL
           window.history.replaceState({}, "", location.pathname);
           toast.success(lang === "de" ? "Zahlung erfolgreich! 🎉" : "Payment successful! 🎉");
-        } else if (retries < 15) {
-          setTimeout(() => checkTickets(retries + 1), 2000);
+        } else if (retries < 10) {
+          // Wachsende Abstände mit Zufallsanteil statt fester 2-Sekunden-Schleife; endet nach 10 Versuchen.
+          setTimeout(() => checkTickets(retries + 1), backoffDelay(2000, retries, 8000));
         } else {
           setPaymentChecking(false);
           toast.info(lang === "de"

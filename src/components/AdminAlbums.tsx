@@ -366,7 +366,7 @@ const AdminAlbums = () => {
                 onClick={() => setSelectedAlbum(album)}
               >
                 {album.cover_url ? (
-                  <img src={album.cover_url} alt={album.title} className="w-full h-full object-cover" />
+                  <img loading="lazy" decoding="async" src={album.cover_url} alt={album.title} className="w-full h-full object-cover" />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-muted-foreground">
                     <Image size={48} />

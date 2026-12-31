@@ -1,3 +1,4 @@
+import { clientOrigin, DAY, dedupe, guard, hashKey, HOUR, isServiceCall, limited, MIN, origin, readJson, service, target, tooLarge } from "../_shared/costGuard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { resolveU18Caller } from "../_shared/u18Access.ts";
 import { PDFDocument, rgb, StandardFonts } from "https://esm.sh/pdf-lib@1.17.1";
@@ -45,7 +46,9 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { form_id, token } = await req.json();
+    const parsed = await readJson(req, 4000);
+    if (!parsed.ok) return tooLarge(parsed.status, corsHeaders);
+    const { form_id, token } = parsed.body;
     if (typeof form_id !== "string" || !/^[0-9a-f-]{36}$/i.test(form_id)) {
       return new Response(JSON.stringify({ error: "form_id required" }), {
         status: 400,
@@ -56,6 +59,14 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
+
+    if (!isServiceCall(req, serviceRoleKey)) {
+      const g = await guard(adminClient, "u18_pdf", [
+        target(form_id.toLowerCase(), 30, HOUR), origin(await clientOrigin(req), 300, HOUR),
+        service(3000, HOUR), service(15000, DAY),
+      ], { failOpen: true });
+      if (!g.ok) return limited(g, corsHeaders);
+    }
 
     const { data: form, error: formErr } = await adminClient
       .from("u18_forms")
@@ -325,7 +336,7 @@ Deno.serve(async (req) => {
 
     const pdfBytes = await pdfDoc.save();
 
-    return new Response(pdfBytes, {
+    return new Response(pdfBytes as unknown as BodyInit, {
       headers: {
         ...corsHeaders,
         "Content-Type": "application/pdf",

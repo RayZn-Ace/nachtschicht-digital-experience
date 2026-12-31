@@ -121,7 +121,7 @@ const AdminLiveCheckin = () => {
   // Auto-refresh tickets every 10s
   useEffect(() => {
     if (!selectedEvent || !autoRefresh || ticketsLoading) return;
-    const interval = setInterval(() => { if (!refreshInFlight.current) fetchTickets(selectedEvent.id, true); }, 10000);
+    const interval = setInterval(() => { if (!refreshInFlight.current && document.visibilityState !== "hidden") fetchTickets(selectedEvent.id, true); }, 10000);
     return () => clearInterval(interval);
   }, [selectedEvent, autoRefresh, fetchTickets, ticketsLoading]);
 

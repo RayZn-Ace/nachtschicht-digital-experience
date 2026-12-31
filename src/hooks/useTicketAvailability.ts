@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { backoffDelay, tabVisible, withJitter } from "@/lib/polling";
 import { availabilityRefreshDelay, parseTicketAvailability, type TicketAvailability } from "@/lib/ticketAvailability";
 
 export function useTicketAvailability(eventId: string | undefined, enabled: boolean) {
@@ -9,6 +10,7 @@ export function useTicketAvailability(eventId: string | undefined, enabled: bool
   useEffect(() => {
     let current = true;
     let request = 0;
+    let failures = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     setSnapshot(null);
     setFailed(false);
@@ -23,14 +25,19 @@ export function useTicketAvailability(eventId: string | undefined, enabled: bool
         const next = parseTicketAvailability(data, eventId);
         setSnapshot(next);
         setFailed(false);
-        timer = setTimeout(refresh, availabilityRefreshDelay(next));
+        failures = 0;
+        // Ablauf einer Reservierung exakt abwarten; die reguläre Auffrischung bekommt einen Zufallsanteil.
+        const delay = availabilityRefreshDelay(next);
+        timer = setTimeout(tick, delay >= 15_000 ? withJitter(delay) : delay);
       } catch {
         if (!current || id !== request) return;
         setSnapshot(null);
         setFailed(true);
-        timer = setTimeout(refresh, 15_000);
+        timer = setTimeout(tick, backoffDelay(15_000, failures++, 120_000));
       }
     };
+    // Unsichtbare Tabs fragen nicht weiter ab; bei Rückkehr wird sofort aktualisiert.
+    const tick = () => { if (tabVisible()) void refresh(); };
     const onFocus = () => { if (document.visibilityState !== "hidden") void refresh(); };
     void refresh();
     window.addEventListener("focus", onFocus);

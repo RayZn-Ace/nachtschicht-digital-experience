@@ -1,4 +1,5 @@
 import PagedItems from "@/components/PagedItems";
+import { toStillJpeg } from "@/lib/imageResize";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useI18n } from "@/hooks/useI18n";
@@ -179,10 +180,13 @@ const MeinBereichPage = () => {
     if (!file || !user) return;
     if (file.size > 5 * 1024 * 1024) { toast.error("Max. 5MB"); return; }
     setAvatarUploading(true);
-    const ext = file.name.split(".").pop();
-    const path = `${user.id}/avatar.${ext}`;
-    const { error } = await supabase.storage.from("avatars").upload(path, file, { upsert: true });
-    if (error) { toast.error(error.message); setAvatarUploading(false); return; }
+    // Nur ein verkleinertes, neu kodiertes Standbild wird gespeichert.
+    let still: Blob;
+    try { still = await toStillJpeg(file, 512); }
+    catch { toast.error("Das Bild kann nicht gelesen werden. Bitte ein JPG oder PNG auswählen."); setAvatarUploading(false); return; }
+    const path = `${user.id}/avatar.jpg`;
+    const { error } = await supabase.storage.from("avatars").upload(path, still, { upsert: true, contentType: "image/jpeg" });
+    if (error) { toast.error("Profilbild konnte nicht gespeichert werden"); setAvatarUploading(false); return; }
     const { data: urlData } = supabase.storage.from("avatars").getPublicUrl(path);
     const url = `${urlData.publicUrl}?t=${Date.now()}`;
     setAvatarUrl(url);
@@ -241,7 +245,7 @@ const MeinBereichPage = () => {
               <div className="relative group shrink-0">
                 <div className="w-20 h-20 rounded-full bg-muted border-2 border-border overflow-hidden flex items-center justify-center">
                   {avatarUrl ? (
-                    <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                    <img loading="lazy" decoding="async" src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
                   ) : (
                     <User size={36} className="text-muted-foreground" />
                   )}
@@ -323,7 +327,7 @@ const MeinBereichPage = () => {
                   <div className="glass-card overflow-hidden flex flex-col md:flex-row">
                     {ticket.event?.image_url && (
                       <div className="md:w-36 h-28 md:h-auto shrink-0">
-                        <img src={ticket.event.image_url} alt={ticket.event?.title || "Event"} className="w-full h-full object-cover" />
+                        <img loading="lazy" decoding="async" src={ticket.event.image_url} alt={ticket.event?.title || "Event"} className="w-full h-full object-cover" />
                       </div>
                     )}
                     <div className="flex-1 p-4">
@@ -351,7 +355,7 @@ const MeinBereichPage = () => {
                       {ticket.qr_code && (
                         <div className="mt-3 pt-3 border-t border-border/50 flex items-center gap-3">
                           <div className="bg-white p-2 rounded-lg shadow shrink-0">
-                            <img
+                            <img loading="lazy" decoding="async"
                               src={`https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(ticket.qr_code)}&bgcolor=FFFFFF&color=000000`}
                               alt="QR" className="w-[80px] h-[80px]"
                             />
@@ -460,7 +464,7 @@ const MeinBereichPage = () => {
               <div className="glass-card p-6 flex items-center gap-6">
                 <div className="relative group">
                   <div className="w-24 h-24 rounded-full bg-muted border-2 border-border overflow-hidden flex items-center justify-center">
-                    {avatarUrl ? <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : <User size={40} className="text-muted-foreground" />}
+                    {avatarUrl ? <img loading="lazy" decoding="async" src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" /> : <User size={40} className="text-muted-foreground" />}
                   </div>
                   <button
                     onClick={() => fileInputRef.current?.click()}

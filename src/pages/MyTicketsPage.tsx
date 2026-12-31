@@ -115,7 +115,7 @@ const MyTicketsPage = () => {
                 <div className="glass-card overflow-hidden flex flex-col md:flex-row">
                   {ticket.event?.image_url && (
                     <div className="md:w-40 h-32 md:h-auto shrink-0">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={ticket.event.image_url}
                         alt={ticket.event?.title || "Event"}
                         className="w-full h-full object-cover"
@@ -165,7 +165,7 @@ const MyTicketsPage = () => {
                       <div className="mt-4 pt-3 border-t border-border/50">
                         <div className="flex flex-col sm:flex-row items-center gap-4">
                           <div className="bg-white p-3 rounded-xl shadow-lg shrink-0">
-                            <img
+                            <img loading="lazy" decoding="async"
                               src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(ticket.qr_code)}&bgcolor=FFFFFF&color=000000`}
                               alt="Ticket QR Code"
                               className="w-[160px] h-[160px]"

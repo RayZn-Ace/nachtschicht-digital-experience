@@ -898,7 +898,7 @@ const AdminPage = () => {
               <div className="glass-card overflow-hidden">
                 <div className="flex items-start gap-3 p-3 sm:p-4">
                   {event.image_url && (
-                    <img src={event.image_url} alt={event.title} className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg object-cover shrink-0" />
+                    <img loading="lazy" decoding="async" src={event.image_url} alt={event.title} className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg object-cover shrink-0" />
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">

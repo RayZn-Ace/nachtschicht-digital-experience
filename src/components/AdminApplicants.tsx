@@ -165,7 +165,7 @@ const AdminApplicants = () => {
                   className="w-full flex items-center gap-3 p-4 text-left hover:bg-muted/30 transition-colors"
                 >
                   {app.photo_url ? (
-                    <img src={app.photo_url} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" />
+                    <img loading="lazy" decoding="async" src={app.photo_url} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" />
                   ) : (
                     <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center shrink-0">
                       <Users size={16} className="text-muted-foreground" />
@@ -230,7 +230,7 @@ const AdminApplicants = () => {
                         <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Bewerbungsfoto</p>
                         <div className="flex items-start gap-3">
                           <a href={app.photo_url} target="_blank" rel="noopener noreferrer">
-                            <img
+                            <img loading="lazy" decoding="async"
                               src={app.photo_url}
                               alt={`Foto von ${app.first_name} ${app.last_name}`}
                               className="w-32 h-32 object-cover rounded-md border border-border hover:opacity-80 transition-opacity cursor-pointer"

@@ -40,3 +40,6 @@ verify_jwt = false
 
 [functions.resend-parking-mail]
 verify_jwt = false
+
+[functions.upload-applicant-photo]
+verify_jwt = false

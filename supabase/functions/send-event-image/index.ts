@@ -1,3 +1,4 @@
+import { clientOrigin, DAY, dedupe, guard, hashKey, HOUR, isServiceCall, limited, MIN, origin, readJson, service, target, tooLarge } from "../_shared/costGuard.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -12,8 +13,10 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const { event_id } = await req.json();
-    if (!event_id) throw new Error("event_id is required");
+    const parsed = await readJson(req, 2000);
+    if (!parsed.ok) return tooLarge(parsed.status, corsHeaders);
+    const { event_id } = parsed.body;
+    if (typeof event_id !== "string" || !/^[0-9a-f-]{36}$/i.test(event_id)) throw new Error("event_id is required");
 
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -21,6 +24,13 @@ Deno.serve(async (req) => {
     if (!RESEND_API_KEY) throw new Error("RESEND_API_KEY missing");
 
     const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+
+    // Kostenschutz: je Event höchstens eine Mail in 10 Minuten und 3 am Tag, dazu ein kleines Dienstkontingent.
+    const g = await guard(supabase, "mail_event_image", [
+      dedupe(event_id.toLowerCase(), 10 * MIN), target(event_id.toLowerCase(), 3, DAY),
+      service(20, HOUR), service(60, DAY),
+    ]);
+    if (!g.ok) return limited(g, corsHeaders);
 
     const { data: event, error } = await supabase
       .from("events")

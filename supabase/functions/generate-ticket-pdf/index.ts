@@ -1,3 +1,4 @@
+import { clientOrigin, DAY, dedupe, guard, hashKey, HOUR, isServiceCall, limited, MIN, origin, readJson, service, target, tooLarge } from "../_shared/costGuard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument, rgb, StandardFonts } from "https://esm.sh/pdf-lib@1.17.1";
 
@@ -21,8 +22,10 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { ticket_id } = await req.json();
-    if (!ticket_id) {
+    const parsed = await readJson(req, 2000);
+    if (!parsed.ok) return tooLarge(parsed.status, corsHeaders);
+    const { ticket_id } = parsed.body;
+    if (typeof ticket_id !== "string" || !/^[0-9a-f-]{36}$/i.test(ticket_id)) {
       return new Response(JSON.stringify({ error: "ticket_id required" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -32,6 +35,15 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
+
+    // Kostenschutz vor Datenbank, QR-Dienst und PDF-Erzeugung; Ticketabruf bleibt bei Zählerstörung möglich.
+    if (!isServiceCall(req, serviceRoleKey)) {
+      const g = await guard(adminClient, "ticket_pdf", [
+        target(ticket_id.toLowerCase(), 30, HOUR), origin(await clientOrigin(req), 600, HOUR),
+        service(6000, HOUR), service(40000, DAY),
+      ], { failOpen: true });
+      if (!g.ok) return limited(g, corsHeaders);
+    }
 
     const { data: ticket, error: ticketErr } = await adminClient
       .from("tickets")
@@ -157,7 +169,7 @@ Deno.serve(async (req) => {
 
     const pdfBytes = await pdfDoc.save();
 
-    return new Response(pdfBytes, {
+    return new Response(pdfBytes as unknown as BodyInit, {
       headers: {
         ...corsHeaders,
         "Content-Type": "application/pdf",

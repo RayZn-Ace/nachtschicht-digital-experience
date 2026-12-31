@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { tabVisible, withJitter } from "@/lib/polling";
 import type { AvailabilityLoadState, LoungeAvailabilityRow } from "@/lib/loungeAvailability";
 
 interface Snapshot {
@@ -49,7 +50,7 @@ export const useLoungeAvailability = (eventId: string | null | undefined, interv
     const onVis = () => document.visibilityState === "visible" && load(true);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVis);
-    const timer = window.setInterval(() => load(true), intervalMs);
+    const timer = window.setInterval(() => { if (tabVisible()) load(true); }, withJitter(intervalMs));
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVis);

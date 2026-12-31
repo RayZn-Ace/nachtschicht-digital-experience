@@ -1,4 +1,8 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { clientOrigin, guard, HOUR, DAY, limited, MIN, MONTH, origin, readJson, service, tooLarge } from "../_shared/costGuard.ts";
+
+// Kostenschutz: Eingabe vor dem Modellaufruf begrenzen, Ausgabe und Laufzeit beim Anbieter deckeln.
+export const TRANSLATE = { maxBodyBytes: 200_000, maxTexts: 30, maxTextChars: 8000, maxTotalChars: 40_000, maxOutputTokens: 12_000, timeoutMs: 40_000, langs: { en: "English" } as Record<string, string> };
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -6,20 +10,30 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { texts, targetLang } = await req.json();
+    const parsed = await readJson(req, TRANSLATE.maxBodyBytes);
+    if (!parsed.ok) return tooLarge(parsed.status, corsHeaders);
+    const { texts, targetLang } = parsed.body;
+    const bad = (error: string, status = 400) => new Response(JSON.stringify({ error }), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-    if (!texts || !Array.isArray(texts) || texts.length === 0) {
-      return new Response(JSON.stringify({ error: "texts array required" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    if (!texts || !Array.isArray(texts) || texts.length === 0) return bad("texts array required");
+    const language = TRANSLATE.langs[String(targetLang)];
+    if (!language) return bad("unsupported targetLang");
+    if (texts.length > TRANSLATE.maxTexts || texts.some((x: unknown) => typeof x !== "string" || x.length > TRANSLATE.maxTextChars)
+      || texts.reduce((n: number, x: string) => n + x.length, 0) > TRANSLATE.maxTotalChars) return bad("texts too large", 413);
+
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const ip = await clientOrigin(req);
+    const g = await guard(admin, "translate", [
+      origin(ip, 20, MIN), origin(ip, 200, HOUR), origin(ip, 600, DAY),
+      service(600, HOUR), service(5000, DAY), service(50000, MONTH),
+    ]);
+    if (!g.ok) return limited(g, corsHeaders);
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {
@@ -31,6 +45,7 @@ serve(async (req) => {
 
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(TRANSLATE.timeoutMs)]),
       headers: {
         Authorization: `Bearer ${LOVABLE_API_KEY}`,
         "Content-Type": "application/json",
@@ -40,7 +55,7 @@ serve(async (req) => {
         messages: [
           {
             role: "system",
-            content: `You are a professional translator for a nightclub website called "Nachtschicht Kaiserslautern". Translate the following German texts to ${targetLang === "en" ? "English" : targetLang}. 
+            content: `You are a professional translator for a nightclub website called "Nachtschicht Kaiserslautern". Translate the following German texts to ${language}. 
 
 RULES:
 - Keep brand names, event names, DJ names, and proper nouns UNCHANGED
@@ -55,6 +70,7 @@ RULES:
             content: numberedTexts,
           },
         ],
+        max_tokens: TRANSLATE.maxOutputTokens,
       }),
     });
 
@@ -71,8 +87,8 @@ RULES:
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      const errorText = await response.text();
-      console.error("AI gateway error:", response.status, errorText);
+      await response.body?.cancel().catch(() => {});
+      console.error("AI gateway error:", response.status);
       throw new Error("Translation failed");
     }
 
@@ -85,8 +101,10 @@ RULES:
       // Try to find JSON array in the response
       const jsonMatch = content.match(/\[[\s\S]*\]/);
       translations = jsonMatch ? JSON.parse(jsonMatch[0]) : texts;
+      if (!Array.isArray(translations)) translations = texts;
+      translations = translations.slice(0, texts.length).map((x, i) => typeof x === "string" ? x : texts[i]);
     } catch {
-      console.error("Failed to parse translations:", content);
+      console.error("Failed to parse translations");
       translations = texts; // fallback to original
     }
 
@@ -99,9 +117,9 @@ RULES:
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
-    console.error("translate error:", e);
+    console.error("translate error:", e instanceof Error ? e.name : "error");
     return new Response(
-      JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }),
+      JSON.stringify({ error: "Translation failed" }),
       {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

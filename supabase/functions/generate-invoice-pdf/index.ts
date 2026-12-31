@@ -1,3 +1,4 @@
+import { clientOrigin, DAY, dedupe, guard, hashKey, HOUR, isServiceCall, limited, MIN, origin, readJson, service, target, tooLarge } from "../_shared/costGuard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument, rgb, StandardFonts } from "https://esm.sh/pdf-lib@1.17.1";
 
@@ -29,8 +30,10 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { invoice_id } = await req.json();
-    if (!invoice_id) {
+    const parsed = await readJson(req, 2000);
+    if (!parsed.ok) return tooLarge(parsed.status, corsHeaders);
+    const { invoice_id } = parsed.body;
+    if (typeof invoice_id !== "string" || !/^[0-9a-f-]{36}$/i.test(invoice_id)) {
       return new Response(JSON.stringify({ error: "invoice_id required" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -40,6 +43,14 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
+
+    if (!isServiceCall(req, serviceRoleKey)) {
+      const g = await guard(adminClient, "invoice_pdf", [
+        target(invoice_id.toLowerCase(), 30, HOUR), origin(await clientOrigin(req), 300, HOUR),
+        service(3000, HOUR), service(20000, DAY),
+      ], { failOpen: true });
+      if (!g.ok) return limited(g, corsHeaders);
+    }
 
     // Fetch invoice
     const { data: invoice, error: invErr } = await adminClient
@@ -362,7 +373,7 @@ Deno.serve(async (req) => {
 
     const pdfBytes = await pdfDoc.save();
 
-    return new Response(pdfBytes, {
+    return new Response(pdfBytes as unknown as BodyInit, {
       headers: {
         ...corsHeaders,
         "Content-Type": "application/pdf",

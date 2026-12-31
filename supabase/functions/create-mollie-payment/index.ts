@@ -1,3 +1,4 @@
+import { clientOrigin, DAY, dedupe, guard, hashKey, HOUR, isServiceCall, limited, MIN, origin, readJson, service, target, tooLarge } from "../_shared/costGuard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { priceOrder, safeRedirectUrl, type TypePricing } from "../_shared/checkoutPricing.ts";
 
@@ -24,7 +25,9 @@ Deno.serve(async (req) => {
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
-    const body = await req.json().catch(() => null);
+    const parsedBody = await readJson(req, 64_000);
+    if (!parsedBody.ok) return tooLarge(parsedBody.status, corsHeaders);
+    const body = parsedBody.body;
     const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     if (!body || typeof body !== "object") return json({ error: "Invalid request" }, 400);
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -39,6 +42,15 @@ Deno.serve(async (req) => {
       return json({ error: "Missing required fields" }, 400);
     }
     if (!redirect_url) return json({ error: "Invalid redirect" }, 400);
+
+    // Kostenschutz vor Reservierung und Zahlungsanbieter. Großzügig je Herkunft (gemeinsames WLAN am Veranstaltungsort);
+    // bei Zählerstörung bleibt der Verkauf offen. Die Kontingente selbst sichert weiterhin reserve_ticket_hold.
+    const ip = await clientOrigin(req);
+    const g = await guard(adminClient, "checkout_ticket", [
+      target(await hashKey(guest_email), 15, HOUR), origin(ip, 150, HOUR),
+      service(2000, HOUR), service(15000, DAY),
+    ], { failOpen: true });
+    if (!g.ok) return limited(g, corsHeaders, "Zu viele Buchungsversuche. Bitte in einigen Minuten erneut versuchen.");
 
     // Owner of the order comes from the verified session, never from the request body.
     let user_id: string | null = null;

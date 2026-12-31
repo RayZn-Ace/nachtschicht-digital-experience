@@ -1,4 +1,4 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { clientOrigin, dedupe, guard, hashKey, HOUR, DAY, limited, MIN, MONTH, origin, readJson, service, tooLarge } from "../_shared/costGuard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -141,66 +141,62 @@ async function buildDynamicContext(): Promise<string> {
   return sections.length ? "\n\n---\n**AKTUELLE DYNAMISCHE DATEN (aus der Datenbank):**\n\n" + sections.join("\n\n") : "";
 }
 
-// Rate limit: simple per-IP tracking using in-memory map
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-const RATE_LIMIT_WINDOW_MS = 60_000; // 1 minute
-const RATE_LIMIT_MAX = 10; // max requests per window per IP
+// Kostenschutz: Grenzen gelten verteilt (Datenbankzähler), nicht je Funktionsinstanz.
+export const CHAT = { maxBodyBytes: 256_000, maxMessages: 12, maxMessageChars: 2000, maxContextChars: 8000, maxOutputTokens: 700, timeoutMs: 45_000, contextTtlMs: 60_000 };
 
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const entry = rateLimitMap.get(ip);
-  if (!entry || now > entry.resetAt) {
-    rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return false;
+/** Übernimmt nur die letzten Nachrichten innerhalb eines Gesamtbudgets; Rollen kommen nie ungeprüft vom Client. */
+export function trimMessages(messages: unknown[]): { role: "user" | "assistant"; content: string }[] {
+  const out: { role: "user" | "assistant"; content: string }[] = [];
+  let budget = CHAT.maxContextChars;
+  for (const m of messages.slice(-CHAT.maxMessages).reverse() as any[]) {
+    const content = typeof m?.content === "string" ? m.content.slice(0, CHAT.maxMessageChars).trim() : "";
+    if (!content) continue;
+    if (content.length > budget) { if (!out.length) out.push({ role: "user", content: content.slice(0, budget) }); break; }
+    budget -= content.length;
+    out.unshift({ role: m.role === "user" ? "user" : "assistant", content });
   }
-  entry.count++;
-  return entry.count > RATE_LIMIT_MAX;
+  while (out.length && out[0].role !== "user") out.shift();
+  return out;
 }
 
-// Cleanup stale entries periodically
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, val] of rateLimitMap) {
-    if (now > val.resetAt) rateLimitMap.delete(key);
-  }
-}, 60_000);
+let contextCache: { at: number; text: string } | null = null;
 
-const MAX_MESSAGES = 20;
-const MAX_MESSAGE_LENGTH = 2000;
-
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+  if (req.method !== "POST") return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
   try {
-    // Rate limiting by IP
-    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || 
-               req.headers.get("cf-connecting-ip") || 
-               "unknown";
-    if (isRateLimited(ip)) {
-      return new Response(JSON.stringify({ error: "Zu viele Anfragen, bitte warte einen Moment." }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    const parsed = await readJson(req, CHAT.maxBodyBytes);
+    if (!parsed.ok) return tooLarge(parsed.status, corsHeaders);
+    const { messages } = parsed.body;
 
-    // Validate request body
-    const body = await req.json();
-    const { messages } = body;
-
-    if (!messages || !Array.isArray(messages) || messages.length === 0) {
+    if (!messages || !Array.isArray(messages) || messages.length === 0 || messages.length > 200) {
       return new Response(JSON.stringify({ error: "Ungültige Anfrage" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    // Limit conversation length and message size to prevent abuse
-    const trimmedMessages = messages.slice(-MAX_MESSAGES).map((m: any) => ({
-      role: m.role === "user" ? "user" : "assistant",
-      content: typeof m.content === "string" ? m.content.slice(0, MAX_MESSAGE_LENGTH) : "",
-    }));
+    const trimmedMessages = trimMessages(messages);
+    if (!trimmedMessages.length || trimmedMessages[trimmedMessages.length - 1].role !== "user") {
+      return new Response(JSON.stringify({ error: "Ungültige Anfrage" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Vor jedem Modellaufruf: Doppelklick/Regenerieren, Herkunft und Dienstkontingente atomar reservieren.
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const ip = await clientOrigin(req);
+    const last = trimmedMessages[trimmedMessages.length - 1].content;
+    const g = await guard(admin, "chat", [
+      dedupe(await hashKey(`${ip ?? "none"}|${last}`), 8),
+      origin(ip, 3, 10), origin(ip, 10, MIN), origin(ip, 60, HOUR), origin(ip, 150, DAY),
+      service(400, HOUR), service(3000, DAY), service(30000, MONTH),
+    ]);
+    if (!g.ok) return limited(g, corsHeaders, "Zu viele Anfragen, bitte warte einen Moment.");
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
@@ -208,15 +204,18 @@ serve(async (req) => {
     // Build dynamic context from database
     let dynamicContext = "";
     try {
-      dynamicContext = await buildDynamicContext();
+      if (!contextCache || Date.now() - contextCache.at > CHAT.contextTtlMs) contextCache = { at: Date.now(), text: await buildDynamicContext() };
+      dynamicContext = contextCache.text;
     } catch (e) {
-      console.error("Failed to load dynamic context:", e);
+      console.error("Failed to load dynamic context:", e instanceof Error ? e.name : "error");
     }
 
     const systemPrompt = STATIC_PROMPT + dynamicContext;
 
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
+      // Laufzeitgrenze und Abbruch, sobald der Besucher die Verbindung schließt (abgebrochene Aufrufe können dennoch berechnet werden).
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(CHAT.timeoutMs)]),
       headers: {
         Authorization: `Bearer ${LOVABLE_API_KEY}`,
         "Content-Type": "application/json",
@@ -228,6 +227,7 @@ serve(async (req) => {
           ...trimmedMessages,
         ],
         stream: true,
+        max_tokens: CHAT.maxOutputTokens,
       }),
     });
 
@@ -244,8 +244,8 @@ serve(async (req) => {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      const t = await response.text();
-      console.error("AI gateway error:", response.status, t);
+      await response.body?.cancel().catch(() => {});
+      console.error("AI gateway error:", response.status);
       return new Response(JSON.stringify({ error: "AI-Fehler" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -256,9 +256,10 @@ serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
     });
   } catch (e) {
-    console.error("chat error:", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {
-      status: 500,
+    const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+    console.error("chat error:", e instanceof Error ? e.name : "error");
+    return new Response(JSON.stringify({ error: timedOut ? "Die Antwort hat zu lange gedauert. Bitte versuche es erneut." : "AI-Fehler" }), {
+      status: timedOut ? 504 : 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }

@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2 } from "lucide-react";
 import { useI18n } from "@/hooks/useI18n";
 import { usePageSEO } from "@/hooks/usePageSEO";
+import { toStillJpeg } from "@/lib/imageResize";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
@@ -57,11 +58,24 @@ const JobsPage = () => {
     setSubmitting(true);
     let photoUrl: string | null = null;
     if (photoFile) {
-      const ext = photoFile.name.split(".").pop();
-      const path = `applicants/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-      const { error: uploadErr } = await supabase.storage.from("avatars").upload(path, photoFile, { upsert: false });
-      if (uploadErr) { console.error("Photo upload error:", uploadErr); toast.error("Foto konnte nicht hochgeladen werden"); }
-      else photoUrl = `${SUPABASE_URL}/storage/v1/object/public/avatars/${path}`;
+      // Foto wird im Browser verkleinert und neu kodiert, danach serverseitig als Standbild geprüft und gespeichert.
+      let still: Blob;
+      try { still = await toStillJpeg(photoFile); }
+      catch { toast.error("Das Foto kann nicht gelesen werden. Bitte ein JPG oder PNG auswählen."); setSubmitting(false); return; }
+      try {
+        const body = new FormData();
+        body.append("file", still, "foto.jpg");
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/upload-applicant-photo`, {
+          method: "POST", body, headers: { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}` },
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok || !out.photo_url) { toast.error(out.error || "Foto konnte nicht hochgeladen werden"); setSubmitting(false); return; }
+        photoUrl = out.photo_url;
+      } catch {
+        toast.error("Foto konnte nicht hochgeladen werden");
+        setSubmitting(false);
+        return;
+      }
     }
     const { error } = await supabase.from("job_applications").insert({ first_name: firstName, last_name: lastName, age: Number(age), email, phone, positions: selectedJobs, photo_url: photoUrl, message: message || null } as any);
     if (error) { toast.error(t("jobs.error")); } else { toast.success(t("jobs.success")); setFirstName(""); setLastName(""); setAge(""); setEmail(""); setPhone(""); setMessage(""); setPhotoFile(null); setSelectedJobs([]); setAgreed(false); }

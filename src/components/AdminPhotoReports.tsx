@@ -147,7 +147,7 @@ const AdminPhotoReports = () => {
               {/* Photo thumbnail */}
               <div className="w-20 h-20 rounded-lg overflow-hidden bg-muted flex-shrink-0">
                 {photoUrls[report.photo_id] ? (
-                  <img src={photoUrls[report.photo_id]} alt="" className="w-full h-full object-cover" />
+                  <img loading="lazy" decoding="async" src={photoUrls[report.photo_id]} alt="" className="w-full h-full object-cover" />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-muted-foreground">
                     <AlertTriangle size={20} />
@@ -205,7 +205,7 @@ const AdminPhotoReports = () => {
                 <p className="text-xs text-muted-foreground mb-1">Gemeldetes Foto</p>
                 <div className="aspect-square rounded-lg overflow-hidden bg-muted">
                   {photoUrls[selectedReport.photo_id] ? (
-                    <img src={photoUrls[selectedReport.photo_id]} alt="" className="w-full h-full object-cover" />
+                    <img loading="lazy" decoding="async" src={photoUrls[selectedReport.photo_id]} alt="" className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-muted-foreground">Gelöscht</div>
                   )}
@@ -217,7 +217,7 @@ const AdminPhotoReports = () => {
                 <p className="text-xs text-muted-foreground mb-1">Verifizierungsfoto</p>
                 <div className="aspect-square rounded-lg overflow-hidden bg-muted">
                   {selectedReport.verification_photo_url ? (
-                    <img src={selectedReport.verification_photo_url} alt="" className="w-full h-full object-cover" />
+                    <img loading="lazy" decoding="async" src={selectedReport.verification_photo_url} alt="" className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-muted-foreground text-sm">Kein Upload</div>
                   )}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { toStillJpeg } from "@/lib/imageResize";
 import { useAuth } from "@/hooks/useAuth";
 import { useI18n } from "@/hooks/useI18n";
 import { Navigate } from "react-router-dom";
@@ -78,15 +79,22 @@ const ProfilPage = () => {
     }
 
     setAvatarUploading(true);
-    const ext = file.name.split(".").pop();
-    const path = `${user.id}/avatar.${ext}`;
+    // Nur ein verkleinertes, neu kodiertes Standbild wird gespeichert.
+    let still: Blob;
+    try { still = await toStillJpeg(file, 512); }
+    catch {
+      toast.error(lang === "de" ? "Das Bild kann nicht gelesen werden. Bitte ein JPG oder PNG auswählen." : "This image cannot be read. Please choose a JPG or PNG.");
+      setAvatarUploading(false);
+      return;
+    }
+    const path = `${user.id}/avatar.jpg`;
 
     const { error: uploadErr } = await supabase.storage
       .from("avatars")
-      .upload(path, file, { upsert: true });
+      .upload(path, still, { upsert: true, contentType: "image/jpeg" });
 
     if (uploadErr) {
-      toast.error(uploadErr.message);
+      toast.error(lang === "de" ? "Profilbild konnte nicht gespeichert werden" : "Could not save the profile picture");
       setAvatarUploading(false);
       return;
     }

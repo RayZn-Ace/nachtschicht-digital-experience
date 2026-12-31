@@ -1,4 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { clientOrigin, DAY, dedupe, guard, hashKey, HOUR, isServiceCall, limited, MIN, origin, readJson, service, target, tooLarge } from "../_shared/costGuard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -197,7 +199,14 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const payload: ServerEventPayload = await req.json();
+    const parsed = await readJson(req, 16_000);
+    if (!parsed.ok) return tooLarge(parsed.status, corsHeaders);
+    const payload: ServerEventPayload = parsed.body;
+    // Kostenschutz vor den Anbieteraufrufen; großzügig je Herkunft, bei Zählerstörung läuft das Tracking unverändert weiter.
+    const g = await guard(createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!), "tracking", [
+      origin(await clientOrigin(req), 3000, HOUR), service(60000, HOUR), service(600000, DAY),
+    ], { failOpen: true });
+    if (!g.ok) return limited(g, corsHeaders);
     const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || 
                      req.headers.get("cf-connecting-ip") || "0.0.0.0";
 

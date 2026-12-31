@@ -1,3 +1,4 @@
+import { clientOrigin, DAY, dedupe, guard, hashKey, HOUR, isServiceCall, limited, MIN, origin, readJson, service, target, tooLarge } from "../_shared/costGuard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument, rgb, StandardFonts } from "https://esm.sh/pdf-lib@1.17.1";
 import { hasCompleteTicketCoverage } from "../_shared/ticketCoverage.ts";
@@ -309,8 +310,11 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { ticket_ids } = await req.json();
-    if (!ticket_ids || !Array.isArray(ticket_ids) || ticket_ids.length === 0) {
+    const parsed = await readJson(req, 64_000);
+    if (!parsed.ok) return tooLarge(parsed.status, corsHeaders);
+    const { ticket_ids } = parsed.body;
+    if (!ticket_ids || !Array.isArray(ticket_ids) || ticket_ids.length === 0 || ticket_ids.length > 1000
+      || ticket_ids.some((x: unknown) => typeof x !== "string" || !/^[0-9a-f-]{36}$/i.test(x))) {
       return new Response(JSON.stringify({ error: "ticket_ids required" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -326,6 +330,17 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
+
+    // Kostenschutz vor PDF-Erzeugung und Versand. Zustellung bezahlter Bestellungen (Serveraufruf nach Zahlung) wird nur je
+    // Bestellung gegen Schleifen begrenzt; manuelle Wiederzusendung hat Wartezeit, Ziel-, Herkunfts- und Tagesgrenzen.
+    const orderKey = await hashKey([...ticket_ids].map((x: string) => x.toLowerCase()).sort().join(","));
+    const g = isServiceCall(req, serviceRoleKey)
+      ? await guard(adminClient, "mail_ticket", [target(orderKey, 10, DAY)], { failOpen: true })
+      : await guard(adminClient, "mail_ticket_resend", [
+          dedupe(orderKey, 60), target(orderKey, 3, HOUR), target(orderKey, 6, DAY), origin(await clientOrigin(req), 60, HOUR),
+          service(200, HOUR), service(600, DAY),
+        ]);
+    if (!g.ok) return limited(g, corsHeaders, "Diese Tickets wurden gerade erst versendet. Bitte später erneut versuchen.");
 
     const { data: tickets, error: ticketErr } = await adminClient
       .from("tickets")

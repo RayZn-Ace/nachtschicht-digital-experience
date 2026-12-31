@@ -103,6 +103,81 @@ export type Database = {
         }
         Relationships: []
       }
+      cost_guard_alerts: {
+        Row: {
+          day: string
+          first_at: string
+          hits: number
+          last_at: string
+          notified_at: string | null
+          scope: string
+          service: string
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          first_at?: string
+          hits?: number
+          last_at?: string
+          notified_at?: string | null
+          scope: string
+          service: string
+        }
+        Update: {
+          day?: string
+          first_at?: string
+          hits?: number
+          last_at?: string
+          notified_at?: string | null
+          scope?: string
+          service?: string
+        }
+        Relationships: []
+      }
+      cost_guard_buckets: {
+        Row: {
+          bucket: string
+          hits: number
+          window_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          bucket: string
+          hits?: number
+          window_start?: string
+        }
+        Update: {
+          bucket?: string
+          hits?: number
+          window_start?: string
+        }
+        Relationships: []
+      }
+      cost_guard_limits: {
+        Row: {
+          enabled: boolean
+          key: string
+          max_hits: number | null
+          note: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          enabled?: boolean
+          key: string
+          max_hits?: number | null
+          note?: string | null
+          updated_at?: string
+        }
+        Update: {
+          enabled?: boolean
+          key?: string
+          max_hits?: number | null
+          note?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       discount_codes: {
         Row: {
           code: string
@@ -2136,6 +2211,20 @@ export type Database = {
         Returns: boolean
       }
       confirm_ticket_hold: { Args: { p_ids: string[] }; Returns: string }
+      cost_guard_hash: { Args: { p: string }; Returns: string }
+      cost_guard_request_origin: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      cost_guard_request_role: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      cost_guard_storage_slot: { Args: { p_kind: string }; Returns: boolean }
+      cost_guard_take: {
+        Args: { p_service: string; p_slots: Json }
+        Returns: Json
+      }
       generate_invoice_number: {
         Args: Record<PropertyKey, never>
         Returns: string

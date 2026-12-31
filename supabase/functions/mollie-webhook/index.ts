@@ -1,3 +1,4 @@
+import { clientOrigin, DAY, dedupe, guard, hashKey, HOUR, isServiceCall, limited, MIN, origin, readJson, service, target, tooLarge } from "../_shared/costGuard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { notifyBookingMail } from "../_shared/bookingMailNotify.ts";
 import { loungePaymentMatches, ticketPaymentMatches } from "../_shared/paymentVerification.ts";
@@ -30,6 +31,13 @@ Deno.serve(async (req) => {
     if (!paymentId || !/^tr_[A-Za-z0-9]{4,40}$/.test(paymentId)) {
       return new Response("Missing payment id", { status: 400 });
     }
+
+    // Kostenschutz vor dem Anbieterabruf: je Zahlung und insgesamt. 429 lässt Mollie den Aufruf später wiederholen;
+    // bei Zählerstörung wird normal verarbeitet, damit keine bezahlte Bestellung liegen bleibt.
+    const g = await guard(adminClient, "webhook_mollie", [
+      target(paymentId, 40, 10 * MIN), service(3000, 10 * MIN), service(60000, DAY),
+    ], { failOpen: true });
+    if (!g.ok) return new Response("Too many requests", { status: 429, headers: { "Retry-After": String(g.retryAfter) } });
 
     // Fetch payment status from Mollie
     const mollieRes = await fetch(`https://api.mollie.com/v2/payments/${paymentId}`, {

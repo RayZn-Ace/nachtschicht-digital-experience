@@ -340,7 +340,7 @@ const AdminLoungeManagement = () => {
               <div className="flex items-start gap-3">
                 {formData.image_url && (
                   <div className="relative w-32 h-24 rounded-md overflow-hidden shrink-0 border border-border">
-                    <img src={formData.image_url} alt="Lounge" className="w-full h-full object-cover" />
+                    <img loading="lazy" decoding="async" src={formData.image_url} alt="Lounge" className="w-full h-full object-cover" />
                     <button
                       onClick={() => setFormData({ ...formData, image_url: "" })}
                       className="absolute top-1 right-1 p-0.5 bg-background/80 rounded-full text-foreground hover:bg-destructive hover:text-destructive-foreground"
@@ -407,7 +407,7 @@ const AdminLoungeManagement = () => {
                 <div key={lounge.id} className={`glass-card overflow-hidden ${!lounge.is_active ? "opacity-50" : ""}`}>
                   <div className="flex items-center gap-3 p-3">
                     {lounge.image_url && (
-                      <img src={lounge.image_url} alt={lounge.name} className="w-14 h-14 rounded-lg object-cover shrink-0" />
+                      <img loading="lazy" decoding="async" src={lounge.image_url} alt={lounge.name} className="w-14 h-14 rounded-lg object-cover shrink-0" />
                     )}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">

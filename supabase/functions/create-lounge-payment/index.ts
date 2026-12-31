@@ -1,3 +1,4 @@
+import { clientOrigin, DAY, dedupe, guard, hashKey, HOUR, isServiceCall, limited, MIN, origin, readJson, service, target, tooLarge } from "../_shared/costGuard.ts";
 import { loungeCharge } from "../_shared/paymentVerification.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -24,6 +25,8 @@ Deno.serve(async (req) => {
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
+    const parsed = await readJson(req, 16_000);
+    if (!parsed.ok) return tooLarge(parsed.status, corsHeaders);
     const {
       lounge_id,
       event_id,
@@ -39,7 +42,8 @@ Deno.serve(async (req) => {
       total_amount,
       notes,
       redirect_url,
-    } = await req.json();
+    } = parsed.body;
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
     const charge = loungeCharge(booking_type);
     if (!charge) {
@@ -55,6 +59,19 @@ Deno.serve(async (req) => {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    if (!UUID.test(String(lounge_id)) || !UUID.test(String(event_id)) || typeof user_email !== "string" || user_email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user_email)
+      || typeof user_name !== "string" || user_name.length > 200 || (notes != null && String(notes).length > 2000)) {
+      return new Response(JSON.stringify({ error: "Missing required fields" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    // Kostenschutz vor Buchungsanlage und Zahlungsanbieter: je Ziel, Herkunft und Dienst. Bei Zählerstörung bleibt die Buchung möglich.
+    const ip = await clientOrigin(req);
+    const g = await guard(adminClient, "checkout_lounge", [
+      dedupe(await hashKey(`${lounge_id}|${event_id}|${user_email.toLowerCase()}`), 5),
+      target(await hashKey(user_email.toLowerCase()), 6, HOUR), origin(ip, 30, HOUR),
+      service(200, HOUR), service(1000, DAY),
+    ], { failOpen: true });
+    if (!g.ok) return limited(g, corsHeaders);
 
     // Clean up stale bookings (aborted/cancelled/expired) so the unique (lounge_id,event_id) constraint doesn't block a new attempt.
     // Keep only confirmed or deposit-paid bookings.
@@ -85,8 +102,8 @@ Deno.serve(async (req) => {
     }).select("id").single();
 
     if (insertErr) {
-      console.error("Insert error:", insertErr);
-      return new Response(JSON.stringify({ error: insertErr.message }), {
+      console.error("Insert error:", insertErr.code);
+      return new Response(JSON.stringify({ error: "Buchung konnte nicht angelegt werden" }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -132,10 +149,10 @@ Deno.serve(async (req) => {
     });
 
     if (!mollieRes.ok) {
-      const errBody = await mollieRes.text();
-      console.error("Mollie error:", errBody);
+      await mollieRes.body?.cancel().catch(() => {});
+      console.error("Mollie error:", mollieRes.status);
       await adminClient.from("lounge_bookings").delete().eq("id", bookingId);
-      return new Response(JSON.stringify({ error: "Payment creation failed", details: errBody }), {
+      return new Response(JSON.stringify({ error: "Payment creation failed" }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -154,8 +171,8 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
-    console.error("Error:", err);
-    return new Response(JSON.stringify({ error: "Failed", details: String(err) }), {
+    console.error("Error:", err instanceof Error ? err.name : "error");
+    return new Response(JSON.stringify({ error: "Failed" }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }

@@ -24,3 +24,6 @@
 - Parking mail goes only through _shared/parkingMail.ts: atomic claim_parking_mail, one provider request with an idempotency key, recipient/sender fixed in code, "sent" only with provider ID — guest data must never reach mail headers, and unclear attempts are repeatable only inside the key window.
 - New public tables get ALL for anon/authenticated by default in this database; every table migration must REVOKE ALL and grant back only what its policies need (RLS does not cover TRUNCATE).
 - The Capacitor store app loads the published site via `server.url` in capacitor.config.ts, never a preview URL or a bundled dist — bundled copies went stale and broke server-only flows (U18).
+- Every public or cost-bearing function calls `guard()` from supabase/functions/_shared/costGuard.ts (atomic `cost_guard_take` counters: target/origin first, service quota last) before provider, mail, model or storage work; optional services fail closed, sales/entry/paid delivery fail open — in-memory or UI-only limits do not survive instances or direct API calls.
+- Public forms that write through the Data API keep their `cost_guard_form_insert` trigger, and direct storage upload rules keep `cost_guard_storage_slot`; limits and per-service switches are overridden in `cost_guard_limits`, never by removing the check.
+
