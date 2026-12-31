@@ -6,7 +6,7 @@ Umsetzung des Workspace-Skills „kostenschutz“ für die tatsächlich vorhande
 
 | Teil | Stand |
 | --- | --- |
-| Datenbank (`drizzle/migrations/0016_cost_guard.sql`) | **aktiv** seit 31.12.2026 (Vorschau und Live teilen ein Backend) |
+| Datenbank (`drizzle/migrations/0016_cost_guard.sql`, `0017_cost_guard_storage_count.sql`) | **aktiv** seit 31.12.2026 (Vorschau und Live teilen ein Backend) |
 | Bucket `avatars`: höchstens 10 MB, nur JPEG/PNG/WebP/HEIC/HEIF | **aktiv** |
 | 16 Serverfunktionen (Liste unten) | **bereitgestellt und aktiv** |
 | Website-Änderungen (Bewerbungsfoto über geprüften Upload, Profilbild-Verkleinerung, Abfragepausen, verzögertes Bilderladen) | **nur im Code, nicht veröffentlicht** – braucht eine Veröffentlichung |
@@ -50,8 +50,8 @@ Schreibweise: Ziel = E-Mail/Bestellung/Ticket (gehasht), Herkunft = Adresse des 
 | Zahlungs-Webhook (`webhook_mollie`) | `mollie-webhook/index.ts` | je Zahlung 40/10 Min.; Dienst 3000/10 Min., 60000/Tag; Antwort 429, Mollie wiederholt | offen |
 | Tracking (`tracking`) | `track-event/index.ts` | ≤ 16 KB; Herkunft 3000/h; Dienst 60000/h, 600000/Tag | offen |
 | Bewerbungsfoto geprüft (`upload_applicant_checked`) | `upload-applicant-photo/index.ts` | Herkunft 8/h; Dienst 60/h, 300/Tag | zu |
-| Bewerbungsfoto direkt (`upload_applicant`) | Upload-Regel in 0016 | Dienst 60/h, 300/Tag | – |
-| Profilbild direkt (`upload_avatar`) | Upload-Regel in 0016 | je Konto 20/Tag; Dienst 500/Tag | – |
+| Bewerbungsfoto direkt (`upload_applicant`) | Upload-Regel in 0016/0017 | 60 gespeicherte Dateien/h, 300/Tag (zählt auch geprüfte Uploads) | – |
+| Profilbild direkt (`upload_avatar`) | Upload-Regel in 0016/0017 | je Konto 20 neue Dateien/Tag; alle Konten 500/Tag | – |
 | Formulare direkt (`form_jobs`, `form_reservation`, `form_lostfound`, `form_newsletter`) | Trigger in 0016 | je E-Mail 3/3/5/5 pro h; je Herkunft 10/10/20/30 pro h; Dienst 60/60/100/400 pro h und 300/300/500/3000 pro Tag; Admins und Serverabläufe ausgenommen | – |
 
 Unverändert und bereits geschützt: `submit-u18-form` (5/h je E-Mail, 120/h je Herkunft, 1500/h gesamt), `submit-parking-request` (6/30/300 pro h), `send-u18-email` (Höchstzahl je Formular), `resend-parking-mail` (atomarer Claim), `send-newsletter` (Admin, atomarer Claim, idempotente Stapel), Ticket-Reservierungen (`reserve_ticket_hold`).
@@ -88,3 +88,7 @@ Nicht getestet: echte Modell-, Mail- und Zahlungsaufrufe; Lasttest; die veröffe
 `deno check` meldet zwei Altfehler in `refund-ticket` (nicht geändert, nicht bereitgestellt).
 
 Datenbank-Linter nach der Änderung: neu und beabsichtigt sind „RLS ohne Policy“ auf `cost_guard_buckets` und die für Gäste ausführbare Zählfunktion der Upload-Regel; die übrigen Hinweise bestanden vorher.
+
+## Nachtrag: Befund der unabhängigen Code-Prüfung (hoch, behoben)
+
+Die Upload-Regel in 0016 führte einen schreibenden Zähler. Der Speicherdienst wertet die Regel aber nur als Rechteprobe in einer zurückgerollten Transaktion aus, der Zähler wäre nie gestiegen. Migration 0017 ersetzt ihn durch eine lesende Zählung der tatsächlich gespeicherten Dateien (letzte Stunde/letzter Tag); Grenzwerte, Schalter und Overrides in `cost_guard_limits` gelten weiter. Für diese Upload-Grenzen gibt es deshalb keine Einträge in `cost_guard_alerts` und keine Warnmail. Der Test bildet jetzt die zurückgerollte Rechteprobe nach (11/11). Gegen den echten Speicherdienst mit einer zulässigen Datei weiterhin nicht geprüft.

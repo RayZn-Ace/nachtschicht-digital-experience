@@ -9,6 +9,8 @@ if (url && (new URL(url).hostname !== "127.0.0.1" || new URL(url).port !== "5543
 const db = postgres(url ?? "postgres://nobody@127.0.0.1:55439/postgres", { max: 30, onnotice: () => {} });
 const admin = "40000000-0000-0000-0000-000000000001", user = "40000000-0000-0000-0000-000000000002";
 const applied = readdirSync("drizzle/migrations").find((f) => /_cost_guard\.sql$/.test(f));
+const applied2 = readdirSync("drizzle/migrations").find((f) => /_cost_guard_storage_count\.sql$/.test(f));
+const file2 = applied2 ? `drizzle/migrations/${applied2}` : "supabase/pending/20261231_cost_guard_storage_count.sql";
 const file = applied ? `drizzle/migrations/${applied}` : "supabase/pending/20261231_cost_guard.sql";
 
 type R = { ok: boolean; scope?: string; retry_after?: number; notify?: boolean };
@@ -42,7 +44,7 @@ describe.skipIf(!url)("cost guard (isolated PostgreSQL)", () => {
       CREATE TABLE public.newsletter_subscribers(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text);
       GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
       CREATE SCHEMA storage;
-      CREATE TABLE storage.objects(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text, name text, owner uuid);
+      CREATE TABLE storage.objects(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text, name text, owner uuid, created_at timestamptz DEFAULT now());
       CREATE FUNCTION storage.foldername(name text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $$ SELECT (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
       CREATE FUNCTION storage.extension(name text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT reverse(split_part(reverse(name), '.', 1)) $$;
       ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
@@ -50,6 +52,7 @@ describe.skipIf(!url)("cost guard (isolated PostgreSQL)", () => {
       CREATE POLICY "Anyone can upload applicant photos" ON storage.objects FOR INSERT TO anon, authenticated WITH CHECK (bucket_id = 'avatars');
       CREATE POLICY "Users can upload own avatar" ON storage.objects FOR INSERT TO public WITH CHECK (bucket_id = 'avatars');`);
     await db.unsafe(readFileSync(file, "utf8"));
+    await db.unsafe(readFileSync(file2, "utf8"));
     await db`INSERT INTO public.user_roles(user_id, role) VALUES (${admin}, 'admin')`;
   });
   afterAll(async () => { await db.end(); });
@@ -151,17 +154,23 @@ describe.skipIf(!url)("cost guard (isolated PostgreSQL)", () => {
     await apply({ role: "anon" }, `l${++n}@example.invalid`, "lost_and_found"); // anderer Dienst unberührt
   });
 
-  it("direct storage uploads are capped; calling the slot function through the Data API neither allows nor counts", async () => {
-    const up = (c: Ctx, name: string, owner: string | null = null) => as(c, (s) => s`INSERT INTO storage.objects(bucket_id, name, owner) VALUES ('avatars', ${name}, ${owner})`, true);
-    for (let i = 0; i < 60; i++) await up({ role: "anon" }, `applicants/${i}.jpg`);
-    await expect(up({ role: "anon" }, "applicants/over.jpg")).rejects.toThrow(/row-level security/);
+  it("direct storage uploads are capped by counting stored files (survives the storage service's rolled-back permission probe)", async () => {
+    const up = (c: Ctx, name: string, owner: string | null = null, commit = true) => as(c, (s) => s`INSERT INTO storage.objects(bucket_id, name, owner) VALUES ('avatars', ${name}, ${owner})`, commit);
+    // Rechteprobe wie im Speicherdienst: Regel auswerten, zurückrollen, Datei danach mit Systemrechten anlegen.
+    for (let i = 0; i < 60; i++) { await up({ role: "anon" }, `applicants/${i}.jpg`, null, false); await db`INSERT INTO storage.objects(bucket_id, name) VALUES ('avatars', ${`applicants/${i}.jpg`})`; }
+    await expect(up({ role: "anon" }, "applicants/over.jpg", null, false)).rejects.toThrow(/row-level security/);
+    await db`UPDATE storage.objects SET created_at = now() - interval '61 minutes' WHERE name LIKE 'applicants/%'`;
+    await up({ role: "anon" }, "applicants/after-window.jpg");
     await expect(up({ role: "anon" }, "applicants/x/deep.jpg")).rejects.toThrow(/row-level security/);
     await expect(up({ role: "anon" }, "applicants/x.mp4")).rejects.toThrow(/row-level security/);
+    await db`INSERT INTO public.cost_guard_limits(key, max_hits) VALUES ('upload_applicant:service:86400', 61)`;
+    await expect(up({ role: "anon" }, "applicants/day-cap.jpg")).rejects.toThrow(/row-level security/);
     expect(await as({ role: "anon", path: "/rpc/cost_guard_storage_slot" }, async (s) => (await s`SELECT public.cost_guard_storage_slot('avatar_upload') r`)[0].r)).toBe(false);
     for (let i = 0; i < 20; i++) await up({ role: "authenticated", sub: user }, `${user}/a${i}.jpg`, user);
     await expect(up({ role: "authenticated", sub: user }, `${user}/over.jpg`, user)).rejects.toThrow(/row-level security/);
     await up({ role: "authenticated", sub: admin }, `${admin}/a.jpg`, admin);
     await expect(up({ role: "authenticated", sub: user }, `${admin}/foreign.jpg`, user)).rejects.toThrow(/row-level security/);
     await expect(up({ role: "anon" }, `${user}/anon.jpg`)).rejects.toThrow(/row-level security/);
+    expect(await db`SELECT 1 FROM public.cost_guard_buckets WHERE bucket LIKE 'upload_%'`).toHaveLength(0);
   });
 });

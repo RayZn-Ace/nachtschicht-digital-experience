@@ -120,6 +120,13 @@
       "when": 1798717393041,
       "tag": "0016_cost_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798717802167,
+      "tag": "0017_cost_guard_storage_count",
+      "breakpoints": true
     }
   ]
 }
