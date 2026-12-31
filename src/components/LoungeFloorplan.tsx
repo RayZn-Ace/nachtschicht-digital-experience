@@ -1,3 +1,4 @@
+import { ListImage } from "@/components/ListImage";
 import { useEffect, useMemo, useState } from "react";
 import { Check, X, Minus, HelpCircle, Shield, Users, Wine, RefreshCw, Loader2 } from "lucide-react";
 import { FLOORPLANS, FLOOR_VIEWBOX, type RoomId } from "@/lib/loungeFloorplans";
@@ -204,7 +205,7 @@ const LoungeFloorplan = ({ lang, eventId, lounges, loadState, bookings, onRetry,
         <div className="glass-card overflow-hidden" aria-live="polite">
           {selected?.image_url && (
             <div className="relative h-40 sm:h-52 overflow-hidden">
-              <img src={selected.image_url} alt={translate(selected.name)} className={`h-full w-full object-cover ${selStatus === "booked" ? "grayscale" : ""}`} loading="lazy" />
+              <ListImage src={selected.image_url} alt={translate(selected.name)} className={`h-full w-full object-cover ${selStatus === "booked" ? "grayscale" : ""}`} loading="lazy" />
               <div className="absolute inset-0 bg-gradient-to-t from-card to-transparent" />
             </div>
           )}

@@ -106,8 +106,10 @@ Deno.serve(async (req) => {
           .eq("status", "pending")
           .select("id");
 
+        // Zusätzliche Gastmail bei fehlgeschlagener Lounge-Zahlung ist nicht beauftragt: standardmäßig AUS.
+        // Nur mit LOUNGE_PAYMENT_FAILED_MAIL=on aktiv (und erst nach Bereitstellung des passenden send-booking-email).
         // Only notify once: when this webhook call actually cancelled the booking
-        if (cancelledRows && cancelledRows.length > 0) {
+        if (Deno.env.get("LOUNGE_PAYMENT_FAILED_MAIL") === "on" && cancelledRows && cancelledRows.length > 0) {
           // Awaited, single attempt; failures are logged redacted (status/error class + booking id only).
           const mail = await notifyBookingMail(fetch, supabaseUrl, serviceRoleKey, { booking_id: bookingId, payment_failed: true });
           if (!mail.ok) console.error(`payment_failed mail not sent for booking ${bookingId}: ${mail.error}${mail.status ? ` (${mail.status})` : ""}`);

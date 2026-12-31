@@ -1,3 +1,4 @@
+import { ListImage } from "@/components/ListImage";
 import PagedItems from "@/components/PagedItems";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
@@ -115,7 +116,7 @@ const MyTicketsPage = () => {
                 <div className="glass-card overflow-hidden flex flex-col md:flex-row">
                   {ticket.event?.image_url && (
                     <div className="md:w-40 h-32 md:h-auto shrink-0">
-                      <img loading="lazy" decoding="async"
+                      <ListImage
                         src={ticket.event.image_url}
                         alt={ticket.event?.title || "Event"}
                         className="w-full h-full object-cover"

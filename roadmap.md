@@ -16,4 +16,6 @@
 - [ ] Store-App (iOS/Android) neu bauen und einreichen: alte App nutzt Webstand vor 27.11. (U18 schlägt fehl). capacitor.config.ts lädt jetzt die Live-Seite; Build/Einreichung muss der Betreiber auslösen.
 - [x] Kostenschutz (31.12.): atomare Zähler (Migration 0016), 16 Funktionen mit Grenzen vor Kosten bereitgestellt, Formular-Trigger, Upload-Grenzen; 11 DB- und 18 Handler-Tests. Details: docs/kostenschutz-2026-12-31.md.
 - [ ] Kostenschutz-Website-Teil veröffentlichen (geprüfter Bewerbungsfoto-Upload, Profilbild-Verkleinerung, Abfragepausen, verzögertes Bilderladen): wartet auf Veröffentlichung durch den Betreiber.
-- [ ] Kostenschutz offen: Bot-Schutz bei Registrierung (Anbieter-Schlüssel nötig), kleine Bildvarianten für Listen, Adminanzeige der Auffälligkeiten, direkten Bewerbungsfoto-Upload schließen sobald keine alten Clients mehr hochladen.
+- [ ] Kostenschutz offen: Bot-Schutz bei Registrierung (Anbieter-Schlüssel nötig), Adminanzeige der Auffälligkeiten, direkten Bewerbungsfoto-Upload schließen sobald keine alten Clients mehr hochladen.
+- [x] Lounge-Fehlzahlungsmail wieder aus (31.12.): Schalter LOUNGE_PAYMENT_FAILED_MAIL, Standard aus; nur mollie-webhook bereitgestellt.
+- [ ] Kleine Listenbilder (31.12.) sind gebaut, brauchen Veröffentlichung; für vorhandene Bilder danach im Admin unter Fotoalben „Fehlende Vorschaubilder ergänzen“ klicken (Betreiber).

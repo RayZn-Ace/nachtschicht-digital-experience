@@ -1,3 +1,4 @@
+import { ListImage } from "@/components/ListImage";
 import { useState, useEffect } from "react";
 import { Calendar, Users, ShieldCheck, DoorOpen } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -149,7 +150,7 @@ const EventsPage = () => {
                     onClick={() => navigate(`/tickets/${event.id}`)}
                   >
                     <div className="relative aspect-video overflow-hidden">
-                      <img
+                      <ListImage
                         src={event.image_url || "/images/gallery-1.jpg"}
                         alt={`${event.title} – Party Event Nachtschicht Kaiserslautern`}
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"

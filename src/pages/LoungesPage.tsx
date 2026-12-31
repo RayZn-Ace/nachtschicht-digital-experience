@@ -1,3 +1,4 @@
+import { ListImage } from "@/components/ListImage";
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Users, Wine, Calendar, Map as MapIcon, LayoutGrid } from "lucide-react";
@@ -200,7 +201,7 @@ const LoungesPage = () => {
                     <ScrollReveal key={lounge.id} delay={i * 0.1}>
                       <article className={`glass-card overflow-hidden hover-lift group ${isGuaranteed ? "opacity-60" : ""}`}>
                         <div className="relative h-56 overflow-hidden">
-                          <img src={lounge.image_url || "/images/gallery-1.jpg"} alt={`VIP Lounge ${lounge.name} in der Nachtschicht Kaiserslautern`} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" loading="lazy" />
+                          <ListImage src={lounge.image_url || "/images/gallery-1.jpg"} alt={`VIP Lounge ${lounge.name} in der Nachtschicht Kaiserslautern`} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" loading="lazy" />
                           <div className="absolute inset-0 bg-gradient-to-t from-background to-transparent" />
                           {isGuaranteed && (<div className="absolute inset-0 flex items-center justify-center bg-background/60"><span className="bg-destructive text-primary-foreground px-4 py-2 rounded-full font-display tracking-wider text-sm">{t("lounges.reserved")}</span></div>)}
                           <span className="absolute top-3 right-3 bg-primary text-primary-foreground px-3 py-1 rounded-full text-xs font-medium">{lounge.area_id === "mausefalle" ? "MAUSEFALLE" : lounge.area_id === "agostea" ? "AGOSTEA" : "LA VIE"}</span>

@@ -1,3 +1,4 @@
+import { savePreviews } from "@/lib/listImage";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -144,6 +145,7 @@ const AdminLoungeManagement = () => {
     const path = `lounges/${Date.now()}.${ext}`;
     const { error } = await supabase.storage.from("event-images").upload(path, file, { upsert: true });
     if (error) { toast.error("Upload-Fehler: " + error.message); setUploading(false); return; }
+    await savePreviews("event-images", path, file); // kleine Listenbilder; ohne sie zeigt die Liste das Original
     const imageUrl = `${SUPABASE_URL}/storage/v1/object/public/event-images/${path}`;
     setFormData((prev) => ({ ...prev, image_url: imageUrl }));
     toast.success("Bild hochgeladen!");

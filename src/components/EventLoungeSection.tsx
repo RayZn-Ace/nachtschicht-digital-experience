@@ -1,3 +1,4 @@
+import { ListImage } from "@/components/ListImage";
 import { useState, useEffect, useRef } from "react";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -247,7 +248,7 @@ const EventLoungeSection = ({ event }: Props) => {
                                   >
                                     {lounge.image_url && (
                                       <div className="h-28 overflow-hidden">
-                                        <img
+                                        <ListImage
                                           src={lounge.image_url}
                                           alt={lounge.name}
                                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -299,7 +300,7 @@ const EventLoungeSection = ({ event }: Props) => {
                                 >
                                   {lounge.image_url && (
                                     <div className="h-28 overflow-hidden">
-                                      <img
+                                      <ListImage
                                         src={lounge.image_url}
                                         alt={lounge.name}
                                         className="w-full h-full object-cover grayscale"

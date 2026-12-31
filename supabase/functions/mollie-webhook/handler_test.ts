@@ -35,7 +35,40 @@ function world(bookingStatus: string, paymentStatus: string, mail: Mail = "ok") 
 }
 const callback = () => handler(new Request("https://fn.test/mollie-webhook", { method: "POST", body: new URLSearchParams({ id: "tr_test1234" }) }));
 
-Deno.test("failed payment on pending booking: cancels once and sends exactly one service-authorised payment_failed mail", async () => {
+for (const [status, flag] of [["failed", undefined], ["canceled", undefined], ["expired", undefined], ["failed", "off"], ["failed", "true"], ["failed", "ON"]] as const) {
+  Deno.test(`switch off (default) – ${status}, LOUNGE_PAYMENT_FAILED_MAIL=${flag}: booking is cancelled, no mail call at all`, async () => {
+    if (flag === undefined) Deno.env.delete("LOUNGE_PAYMENT_FAILED_MAIL"); else Deno.env.set("LOUNGE_PAYMENT_FAILED_MAIL", flag);
+    const w = world("pending", status);
+    try {
+      const rs = await Promise.all([callback(), callback()]);
+      for (const r of rs) { assertEquals(r.status, 200); await r.text(); }
+      assertEquals(w.booking.status, "cancelled");
+      assertEquals(w.mails().length, 0);
+      assertEquals(w.f.calls.filter((c) => c.url.pathname.startsWith("/functions/")).length, 0);
+    } finally { w.f.restore(); Deno.env.delete("LOUNGE_PAYMENT_FAILED_MAIL"); }
+  });
+}
+
+Deno.test("switch off: paid lounge booking still confirms and triggers the existing confirmation mail and invoice", async () => {
+  Deno.env.delete("LOUNGE_PAYMENT_FAILED_MAIL");
+  const w = world("pending", "paid");
+  try {
+    const r = await callback(); await r.text();
+    await new Promise((res) => setTimeout(res, 20));
+    assertEquals(r.status, 200);
+    assertEquals(w.booking.status, "confirmed");
+    assertEquals(w.mails().map((m) => JSON.parse(m.body)), [{ booking_id: "b1" }]);
+    assertEquals(w.f.calls.filter((c) => c.url.pathname === "/functions/v1/create-lounge-invoice").length, 1);
+  } finally { w.f.restore(); }
+});
+
+// Ab hier: zurückgehaltener Versandweg, nur mit ausdrücklich gesetztem Schalter.
+const withMailOn = (name: string, fn: () => Promise<void>) => Deno.test(name, async () => {
+  Deno.env.set("LOUNGE_PAYMENT_FAILED_MAIL", "on");
+  try { await fn(); } finally { Deno.env.delete("LOUNGE_PAYMENT_FAILED_MAIL"); }
+});
+
+withMailOn("failed payment on pending booking: cancels once and sends exactly one service-authorised payment_failed mail", async () => {
   const w = world("pending", "failed");
   try {
     const r = await callback(); await r.text();
@@ -47,7 +80,7 @@ Deno.test("failed payment on pending booking: cancels once and sends exactly one
   } finally { w.f.restore(); }
 });
 
-Deno.test("repeated and parallel callbacks: one transition, one mail, no retry", async () => {
+withMailOn("repeated and parallel callbacks: one transition, one mail, no retry", async () => {
   const w = world("pending", "canceled");
   try {
     const rs = await Promise.all([callback(), callback(), callback()]);
@@ -58,7 +91,7 @@ Deno.test("repeated and parallel callbacks: one transition, one mail, no retry",
   } finally { w.f.restore(); }
 });
 
-Deno.test("status protection: failed callback for a confirmed booking does not cancel and sends nothing", async () => {
+withMailOn("status protection: failed callback for a confirmed booking does not cancel and sends nothing", async () => {
   const w = world("confirmed", "expired");
   try {
     const r = await callback(); await r.text();
@@ -69,7 +102,7 @@ Deno.test("status protection: failed callback for a confirmed booking does not c
 });
 
 for (const mode of ["http500", "network"] as const) {
-  Deno.test(`mail ${mode}: webhook still answers 200, one attempt, redacted log`, async () => {
+  withMailOn(`mail ${mode}: webhook still answers 200, one attempt, redacted log`, async () => {
     const w = world("pending", "failed", mode);
     const c = captureConsole();
     try {
@@ -83,7 +116,7 @@ for (const mode of ["http500", "network"] as const) {
   });
 }
 
-Deno.test("hanging mail call is bounded by the helper timeout and reported, not retried", async () => {
+withMailOn("hanging mail call is bounded by the helper timeout and reported, not retried", async () => {
   const w = world("pending", "failed", "hang");
   const c = captureConsole();
   try {
@@ -96,7 +129,7 @@ Deno.test("hanging mail call is bounded by the helper timeout and reported, not 
   } finally { c.restore(); w.f.restore(); }
 });
 
-Deno.test("invalid payment id is rejected without any outbound call", async () => {
+withMailOn("invalid payment id is rejected without any outbound call", async () => {
   const w = world("pending", "failed");
   try {
     const r = await handler(new Request("https://fn.test", { method: "POST", body: new URLSearchParams({ id: "../x" }) })); await r.text();

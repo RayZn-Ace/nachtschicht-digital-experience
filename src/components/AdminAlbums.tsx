@@ -1,3 +1,5 @@
+import { ListImage } from "@/components/ListImage";
+import { BACKFILL_MAX_PER_RUN, backfillPreviews, removePreviews, savePreviews } from "@/lib/listImage";
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -32,6 +34,7 @@ const AdminAlbums = () => {
   const [showCreate, setShowCreate] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [fillingPreviews, setFillingPreviews] = useState(false);
   const [selectedPhotos, setSelectedPhotos] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
 
@@ -93,12 +96,32 @@ const AdminAlbums = () => {
     fetchAlbums();
   };
 
+  const fillPreviews = async (urls: (string | null)[]) => {
+    setFillingPreviews(true);
+    const r = await backfillPreviews(urls);
+    setFillingPreviews(false);
+    const rest = r.remaining ? ` Noch offen: ${r.remaining} – bitte erneut klicken.` : "";
+    if (r.failed) toast.error(`${r.created} Vorschaubild(er) erzeugt, ${r.failed} fehlgeschlagen.${rest}`);
+    else toast.success(r.created ? `${r.created} Vorschaubild(er) erzeugt.${rest}` : `Alle Vorschaubilder sind vorhanden.${rest}`);
+  };
+
+  const fillListPreviews = async () => {
+    const since = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const [ev, lo] = await Promise.all([
+      supabase.from("events").select("image_url").gte("date", since).order("date").order("id").limit(200),
+      supabase.from("lounges").select("image_url").order("id").limit(200),
+    ]);
+    if (ev.error || lo.error) { toast.error("Bilder konnten nicht geladen werden."); return; }
+    await fillPreviews([...albums.map((a) => a.cover_url), ...(ev.data || []).map((e) => e.image_url), ...(lo.data || []).map((l) => l.image_url)]);
+  };
+
   const uploadCover = async (album: Album, file: File) => {
     setUploadingCover(true);
     const ext = file.name.split(".").pop();
     const path = `covers/${album.id}.${ext}`;
     const { error: upErr } = await supabase.storage.from("albums").upload(path, file, { upsert: true });
     if (upErr) { toast.error("Upload-Fehler: " + upErr.message); setUploadingCover(false); return; }
+    await savePreviews("albums", path, file);
     const coverUrl = `${SUPABASE_URL}/storage/v1/object/public/albums/${path}`;
     await supabase.from("albums").update({ cover_url: coverUrl }).eq("id", album.id);
     toast.success("Cover hochgeladen!");
@@ -119,6 +142,7 @@ const AdminAlbums = () => {
 
       const { error: upErr } = await supabase.storage.from("albums").upload(path, file);
       if (upErr) { toast.error(`Fehler bei ${file.name}`); continue; }
+      await savePreviews("albums", path, file); // kleine Listenbilder; ohne sie zeigt die Liste das Original
 
       const imageUrl = `${SUPABASE_URL}/storage/v1/object/public/albums/${path}`;
       await supabase.from("album_photos").insert({
@@ -138,7 +162,7 @@ const AdminAlbums = () => {
   const deletePhoto = async (photo: AlbumPhoto) => {
     await supabase.from("album_photos").delete().eq("id", photo.id);
     const storagePath = photo.image_url.split("/storage/v1/object/public/albums/")[1];
-    if (storagePath) await supabase.storage.from("albums").remove([storagePath]);
+    if (storagePath) { await supabase.storage.from("albums").remove([storagePath]); await removePreviews("albums", [storagePath]); }
     toast.success("Foto gelöscht");
     if (selectedAlbum) fetchPhotos(selectedAlbum.id);
     fetchAlbums();
@@ -154,7 +178,7 @@ const AdminAlbums = () => {
       .filter(Boolean) as string[];
 
     await Promise.all(toDelete.map((p) => supabase.from("album_photos").delete().eq("id", p.id)));
-    if (storagePaths.length) await supabase.storage.from("albums").remove(storagePaths);
+    if (storagePaths.length) { await supabase.storage.from("albums").remove(storagePaths); await removePreviews("albums", storagePaths); }
 
     toast.success(`${toDelete.length} Foto(s) gelöscht`);
     setSelectedPhotos(new Set());
@@ -264,6 +288,11 @@ const AdminAlbums = () => {
         </div>
 
         <p className="text-xs text-muted-foreground">Fotos per Drag & Drop sortieren – einfach ziehen und loslassen.</p>
+        {photos.length > 0 && (
+          <button onClick={() => fillPreviews(photos.map((p) => p.image_url))} disabled={fillingPreviews} className="px-3 py-2 text-xs border border-border text-foreground rounded-md hover:bg-muted transition-colors disabled:opacity-50">
+            {fillingPreviews ? "VORSCHAUBILDER WERDEN ERZEUGT..." : "FEHLENDE VORSCHAUBILDER ERGÄNZEN"}
+          </button>
+        )}
 
         {photos.length === 0 ? (
           <p className="text-muted-foreground text-center py-12">Noch keine Fotos in diesem Album.</p>
@@ -281,7 +310,7 @@ const AdminAlbums = () => {
                   dragIdx === idx ? "opacity-40 scale-95 ring-2 ring-primary" : ""
                 } ${selectedPhotos.has(photo.id) ? "ring-2 ring-primary" : ""}`}
               >
-                <img src={photo.image_url} alt={photo.title || ""} className="w-full h-full object-cover pointer-events-none" loading="lazy" />
+                <ListImage src={photo.image_url} alt={photo.title || ""} className="w-full h-full object-cover pointer-events-none" />
                 {/* Selection checkbox */}
                 <button
                   onClick={(e) => { e.stopPropagation(); togglePhotoSelection(photo.id); }}
@@ -343,6 +372,12 @@ const AdminAlbums = () => {
           <Plus size={16} /> NEUES ALBUM
         </Button>
       </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="outline" size="sm" onClick={fillListPreviews} disabled={fillingPreviews}>
+          {fillingPreviews ? "VORSCHAUBILDER WERDEN ERZEUGT..." : "FEHLENDE VORSCHAUBILDER ERGÄNZEN"}
+        </Button>
+        <p className="text-xs text-muted-foreground">Für kommende Events, Lounges und Albumcover. Originale bleiben unverändert; je Klick höchstens {BACKFILL_MAX_PER_RUN} Bilder.</p>
+      </div>
 
       {showCreate && (
         <div className="glass-card p-4 flex gap-3 items-end animate-fade-in">
@@ -366,7 +401,7 @@ const AdminAlbums = () => {
                 onClick={() => setSelectedAlbum(album)}
               >
                 {album.cover_url ? (
-                  <img loading="lazy" decoding="async" src={album.cover_url} alt={album.title} className="w-full h-full object-cover" />
+                  <ListImage src={album.cover_url} alt={album.title} className="w-full h-full object-cover" />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-muted-foreground">
                     <Image size={48} />

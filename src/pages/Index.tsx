@@ -1,3 +1,4 @@
+import { ListImage } from "@/components/ListImage";
 import { Link, useNavigate } from "react-router-dom";
 import { Instagram, Facebook, ChevronRight, MapPin, Calendar } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
@@ -145,7 +146,7 @@ const Index = () => {
                     to={`/tickets/${event.id}`}
                     className="block relative rounded-2xl overflow-hidden group hover-lift"
                   >
-                    <img
+                    <ListImage size={1280}
                       src={event.image_url || "/images/gallery-1.jpg"}
                       alt={`${event.title} – Highlight Event in der Nachtschicht Kaiserslautern`}
                       className={`w-full ${featuredAspect} object-cover group-hover:scale-105 transition-transform duration-700`}
@@ -188,7 +189,7 @@ const Index = () => {
                 <ScrollReveal key={event.id} delay={i * 0.15}>
                 <article className="glass-card overflow-hidden hover-lift group cursor-pointer" onClick={() => navigate(`/tickets/${event.id}`)}>
                   <div className="relative h-56 overflow-hidden">
-                    <img src={event.image_url || "/images/gallery-1.jpg"} alt={`${event.title} – Event Party Nachtschicht Kaiserslautern`} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" loading="lazy" />
+                    <ListImage src={event.image_url || "/images/gallery-1.jpg"} alt={`${event.title} – Event Party Nachtschicht Kaiserslautern`} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" loading="lazy" />
                     <div className="absolute inset-0 bg-gradient-to-t from-background to-transparent" />
                     <div className="absolute bottom-3 left-3 flex items-center gap-2 text-foreground/80 text-sm">
                       <Calendar size={14} />

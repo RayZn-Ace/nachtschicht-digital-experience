@@ -1,3 +1,4 @@
+import { ListImage } from "@/components/ListImage";
 import PagedItems from "@/components/PagedItems";
 import { toStillJpeg } from "@/lib/imageResize";
 import { useState, useEffect } from "react";
@@ -327,7 +328,7 @@ const MeinBereichPage = () => {
                   <div className="glass-card overflow-hidden flex flex-col md:flex-row">
                     {ticket.event?.image_url && (
                       <div className="md:w-36 h-28 md:h-auto shrink-0">
-                        <img loading="lazy" decoding="async" src={ticket.event.image_url} alt={ticket.event?.title || "Event"} className="w-full h-full object-cover" />
+                        <ListImage src={ticket.event.image_url} alt={ticket.event?.title || "Event"} className="w-full h-full object-cover" />
                       </div>
                     )}
                     <div className="flex-1 p-4">

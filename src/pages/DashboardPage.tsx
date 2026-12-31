@@ -1,3 +1,4 @@
+import { ListImage } from "@/components/ListImage";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRoles } from "@/hooks/useUserRoles";
@@ -562,7 +563,7 @@ const DashboardPage = () => {
                       >
                         <div className="w-12 h-12 rounded-lg bg-muted overflow-hidden shrink-0">
                           {ev.image_url ? (
-                            <img src={ev.image_url} alt={ev.title} className="w-full h-full object-cover" loading="lazy" />
+                            <ListImage src={ev.image_url} alt={ev.title} className="w-full h-full object-cover" />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center text-muted-foreground">
                               <Calendar size={16} />

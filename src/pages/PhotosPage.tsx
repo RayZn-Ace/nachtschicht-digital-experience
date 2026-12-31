@@ -1,3 +1,4 @@
+import { ListImage } from "@/components/ListImage";
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import ScrollReveal from "@/components/ScrollReveal";
@@ -86,7 +87,7 @@ const PhotosPage = () => {
               {photos.map((photo, i) => (
                 <ScrollReveal key={photo.id} delay={i * 0.05}>
                   <div className={`relative aspect-[4/5] overflow-hidden rounded-lg group cursor-pointer bg-muted ${selectedPhotos.has(photo.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''}`} onClick={() => setLightboxIndex(i)}>
-                    <img src={photo.image_url} alt={photo.title || `Partyfoto Nachtschicht Kaiserslautern ${i + 1}`} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+                    <ListImage src={photo.image_url} alt={photo.title || `Partyfoto Nachtschicht Kaiserslautern ${i + 1}`} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
                     <div className="absolute inset-0 bg-background/0 group-hover:bg-background/20 transition-colors" />
                     <button onClick={(e) => { e.stopPropagation(); togglePhotoSelection(photo.id); }} className={`absolute top-2 left-2 p-1 rounded-full transition-all z-10 ${selectedPhotos.has(photo.id) ? 'bg-primary text-primary-foreground opacity-100 scale-100' : 'bg-background/70 text-foreground opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100'}`} aria-label={lang === "de" ? "Foto auswählen" : "Select photo"}><CheckCircle2 size={20} /></button>
                     <button onClick={(e) => { e.stopPropagation(); downloadImage(photo.image_url, photo.title); }} className="absolute bottom-2 right-2 p-2 bg-background/70 rounded-full text-foreground opacity-0 group-hover:opacity-100 transition-opacity hover:bg-primary hover:text-primary-foreground" aria-label="Download"><Download size={16} /></button>
@@ -158,7 +159,7 @@ const PhotosPage = () => {
               <ScrollReveal key={album.id} delay={i * 0.1}>
                 <article className="glass-card overflow-hidden hover-lift group cursor-pointer" onClick={() => openAlbum(album)}>
                   <div className="relative h-56 bg-muted">
-                    {album.cover_url ? (<img src={album.cover_url} alt={`Fotoalbum ${album.title} – Nachtschicht Kaiserslautern Partyfotos`} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" loading="lazy" />) : (<div className="w-full h-full flex items-center justify-center text-muted-foreground"><Image size={64} /></div>)}
+                    {album.cover_url ? (<ListImage src={album.cover_url} alt={`Fotoalbum ${album.title} – Nachtschicht Kaiserslautern Partyfotos`} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" loading="lazy" />) : (<div className="w-full h-full flex items-center justify-center text-muted-foreground"><Image size={64} /></div>)}
                     <div className="absolute inset-0 bg-gradient-to-t from-background to-transparent" />
                   </div>
                   <div className="p-5">

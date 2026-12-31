@@ -2,7 +2,7 @@
 // Der Server prüft das Ergebnis trotzdem vollständig erneut.
 export const PHOTO_INPUT_MAX_BYTES = 25 * 1024 * 1024;
 
-export async function toStillJpeg(file: File, maxSide = 1600, quality = 0.85): Promise<Blob> {
+export async function toStillJpeg(file: Blob, maxSide = 1600, quality = 0.85): Promise<Blob> {
   if (!file.type.startsWith("image/") || file.size > PHOTO_INPUT_MAX_BYTES) throw new Error("unsupported");
   const url = URL.createObjectURL(file);
   try {
